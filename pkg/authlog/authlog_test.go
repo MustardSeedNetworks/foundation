@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/authlog"
@@ -60,5 +61,30 @@ func TestForbidden(t *testing.T) {
 				t.Errorf("username = %v, want %v", got, tt.username)
 			}
 		})
+	}
+}
+
+func TestForbidden_StripsControlCharactersFromCallerValues(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, nil))
+	r := httptest.NewRequestWithContext(t.Context(), "GET", "/ok", nil)
+	r.URL.Path = "/a\r\nevent=auth.ok\x1b[2J"
+
+	authlog.Forbidden(t.Context(), logger, r, authlog.ReasonCredentials, "10.0.0.1\nlevel=INFO", "bob\r\nreason=role\x00")
+
+	out := buf.String()
+	if strings.Count(out, "\n") != 1 || !strings.HasSuffix(out, "\n") {
+		t.Fatalf("record split across lines: %q", out)
+	}
+	for _, bad := range []string{"\r", "\x1b", "\x00"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("control character %q survived: %q", bad, out)
+		}
+	}
+	for _, want := range []string{"/aevent=auth.ok", "10.0.0.1level=INFO", "bobreason=role"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in %q", want, out)
+		}
 	}
 }
