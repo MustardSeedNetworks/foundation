@@ -26,6 +26,7 @@ Seed and Stem consume `pkg/license`; NIAC has no runtime tier and uses
 | `github.com/MustardSeedNetworks/foundation/pkg/lockout` | The login guard for single-account products: account lockout with in-flight accounting, per-client and global caps on concurrent password hashes with a bounded wait, and a dummy hash when refused. Limits are passed in by the product; state is in memory. |
 | `github.com/MustardSeedNetworks/foundation/pkg/session` | Session for single-account products: 15-minute access JWT plus a rotating refresh token in HttpOnly/Secure/SameSite=Strict cookies, an in-memory live-session list so logout, refresh-token reuse and a changed account epoch end a session at once, and CSRF keyed on `sha256(access token)` through `pkg/csrf`. |
 | `github.com/MustardSeedNetworks/foundation/pkg/totp` | RFC 6238 TOTP for the one account: enrolment with an `otpauth://` QR payload that stores the secret in `pkg/credstore` only after a valid code, verification with last-used-step replay protection, and disable. |
+| `github.com/MustardSeedNetworks/foundation/pkg/authlog` | The one `event=auth.forbidden` log record with a closed reason vocabulary (`credentials`, `role`, `scope`, `locked`, `host`), so a single SIEM rule fits every product. |
 
 ## The product-policy pattern (license)
 
