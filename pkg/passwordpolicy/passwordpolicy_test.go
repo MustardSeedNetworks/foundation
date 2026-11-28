@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/password"
 )
@@ -128,5 +129,44 @@ func TestCheckSkipsBreachWhenAlreadyRejected(t *testing.T) {
 	}
 	if b.calls != 0 {
 		t.Fatalf("a rejected password was sent to the checker %d times", b.calls)
+	}
+}
+
+func TestBoundLimitsWhatZxcvbnSees(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("é", password.MaxBytes/2)
+	manyInputs := make([]string, 50)
+	for i := range manyInputs {
+		manyInputs[i] = strings.Repeat("ü", 500)
+	}
+
+	scored, inputs := bound(long, manyInputs)
+	if got := utf8.RuneCountInString(scored); got != maxScoredRunes {
+		t.Errorf("scored %d runes, want %d", got, maxScoredRunes)
+	}
+	if len(inputs) != maxUserInputs {
+		t.Errorf("%d inputs, want %d", len(inputs), maxUserInputs)
+	}
+	for _, in := range inputs {
+		if got := utf8.RuneCountInString(in); got != maxInputRunes {
+			t.Errorf("input of %d runes, want %d", got, maxInputRunes)
+		}
+	}
+
+	short, few := bound("short", []string{"a"})
+	if short != "short" || len(few) != 1 || few[0] != "a" {
+		t.Errorf("bound changed small input: %q %q", short, few)
+	}
+}
+
+func TestMaxLengthPasswordIsAcceptedOnLength(t *testing.T) {
+	t.Parallel()
+	pw := strings.Repeat("violet harbor lantern quiet river ", 31)[:password.MaxBytes]
+	manyInputs := make([]string, 50)
+	for i := range manyInputs {
+		manyInputs[i] = strings.Repeat("x", 500)
+	}
+	if _, err := Check(t.Context(), pw, Context{UserInputs: manyInputs}); errors.Is(err, ErrTooLong) {
+		t.Fatalf("a %d-byte password was refused as too long", len(pw))
 	}
 }

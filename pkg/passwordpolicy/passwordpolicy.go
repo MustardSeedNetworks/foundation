@@ -81,9 +81,40 @@ type Strength struct {
 // Measure scores candidate without applying any rule, for a strength meter.
 // userInputs are strings an attacker would try first, such as the username;
 // a password built from them scores lower.
+//
+// zxcvbn's matching is superlinear in the input, so only the first
+// [maxScoredRunes] runes are scored (upstream's own advice) and at most
+// [maxUserInputs] inputs of [maxInputRunes] runes are used. A longer password
+// is still accepted on length; its score reflects its first 100 characters.
 func Measure(candidate string, userInputs []string) Strength {
-	r := zxcvbn.PasswordStrength(candidate, userInputs)
+	scored, inputs := bound(candidate, userInputs)
+	r := zxcvbn.PasswordStrength(scored, inputs)
 	return Strength{Score: r.Score, Guesses: r.Guesses}
+}
+
+const (
+	maxScoredRunes = 100
+	maxUserInputs  = 10
+	maxInputRunes  = 64
+)
+
+// bound trims what is handed to zxcvbn.
+func bound(candidate string, userInputs []string) (string, []string) {
+	inputs := make([]string, 0, min(len(userInputs), maxUserInputs))
+	for _, in := range userInputs[:min(len(userInputs), maxUserInputs)] {
+		inputs = append(inputs, firstRunes(in, maxInputRunes))
+	}
+	return firstRunes(candidate, maxScoredRunes), inputs
+}
+
+func firstRunes(s string, n int) string {
+	for i := range s {
+		if n == 0 {
+			return s[:i]
+		}
+		n--
+	}
+	return s
 }
 
 // BreachChecker reports how many times a candidate password appears in a breach corpus.
