@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.16.3...v0.17.0) (2026-11-28)
+
+
+### Features
+
+* **credstore:** add the encrypted credential store (ADR 0005) ([#256](https://github.com/MustardSeedNetworks/foundation/issues/256)) ([95a2b79](https://github.com/MustardSeedNetworks/foundation/commit/95a2b790be8594186030c96f8ee9172fb01affbd))
+
 ## [0.16.3](https://github.com/MustardSeedNetworks/foundation/compare/v0.16.2...v0.16.3) (2026-11-28)
 
 
