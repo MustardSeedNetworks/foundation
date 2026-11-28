@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.19.0...v0.20.0) (2026-11-28)
+
+
+### Features
+
+* **totp:** add RFC 6238 TOTP with replay protection over credstore ([#266](https://github.com/MustardSeedNetworks/foundation/issues/266)) ([5d8a87b](https://github.com/MustardSeedNetworks/foundation/commit/5d8a87b1fca8a3fc3facb6ad5f98c9105f09bf5c))
+
 ## [0.19.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.18.0...v0.19.0) (2026-11-28)
 
 
