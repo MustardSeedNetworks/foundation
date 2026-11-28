@@ -62,7 +62,7 @@ wants it. It does not belong with the secrets.
 
 ```go
 func Open(dir string, opts Options) (*Store, error)
-func (s *Store) Account() (Account, bool)                // deep copy; false = unclaimed
+func (s *Store) Account() (Account, error)               // deep copy; ErrUnclaimed when no account
 func (s *Store) Update(fn func(*Account) error) error    // the one mutation path
 func (s *Store) ClearSecondFactors() error               // recovery
 func (s *Store) RotateKey() error
