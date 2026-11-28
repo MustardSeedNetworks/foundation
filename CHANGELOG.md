@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.20.0...v0.21.0) (2026-11-28)
+
+
+### Features
+
+* **authlog:** add the shared auth.forbidden emitter ([#260](https://github.com/MustardSeedNetworks/foundation/issues/260)) ([753bd3b](https://github.com/MustardSeedNetworks/foundation/commit/753bd3bde3490e4cd86937aa601b6c699bc831d2))
+
 ## [0.20.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.19.0...v0.20.0) (2026-11-28)
 
 
