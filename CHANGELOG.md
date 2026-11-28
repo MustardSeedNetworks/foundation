@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.17.0...v0.18.0) (2026-11-28)
+
+
+### Features
+
+* **lockout:** add the shared login lockout and verify gate ([#262](https://github.com/MustardSeedNetworks/foundation/issues/262)) ([7b4998d](https://github.com/MustardSeedNetworks/foundation/commit/7b4998d5cd12dc19acba5555686c4565680e6b00))
+
 ## [0.17.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.16.3...v0.17.0) (2026-11-28)
 
 
