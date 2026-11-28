@@ -173,6 +173,16 @@ func (m *Manager) Issue() (Issued, error) {
 	return Issued{Path: m.path(), ExpiresAt: m.expires}, nil
 }
 
+// Outstanding reports the code that can still be redeemed, if any.
+func (m *Manager) Outstanding() (Issued, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.code == "" || !m.now().Before(m.expires) {
+		return Issued{}, false
+	}
+	return Issued{Path: m.path(), ExpiresAt: m.expires}, true
+}
+
 // Redeem checks code and, if it is the outstanding one, calls claim while still
 // holding it. The code is spent only when claim returns nil; any other result
 // leaves it valid until it expires. A mismatch returns [ErrMismatch], an
