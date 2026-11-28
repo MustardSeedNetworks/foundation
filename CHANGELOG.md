@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.21.0...v0.22.0) (2026-11-28)
+
+
+### Features
+
+* **passwordpolicy:** one password policy check shared by every product ([#263](https://github.com/MustardSeedNetworks/foundation/issues/263)) ([272c27b](https://github.com/MustardSeedNetworks/foundation/commit/272c27b5fa1eb2e554c3b11163a386cbbeb8bddb))
+
 ## [0.21.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.20.0...v0.21.0) (2026-11-28)
 
 
