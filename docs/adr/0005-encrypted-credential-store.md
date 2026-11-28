@@ -192,7 +192,12 @@ decision too, because without a store file their factors would still vanish on
 restart. Until the headless CLI replaces the variables, **the environment seeds
 the store once**: when no sealed store exists and both variables are set, stem
 hashes the password and writes it through `Update`; thereafter the store wins,
-as the stored credential already does today. The factors then persist.
+as the stored credential already does today. The factors then persist. The seed
+is skipped while an old `credentials.json` exists: on the previous release that
+file outranked the environment, so seeding from a stale environment would revert
+a password set through setup. Such an install starts unclaimed, whether or not
+the environment is set, and the operator either sets up through the web UI or
+deletes the file to let the environment create the account.
 
 ### Recovery
 
