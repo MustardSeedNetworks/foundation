@@ -24,6 +24,7 @@ Seed and Stem consume `pkg/license`; NIAC has no runtime tier and uses
 | `github.com/MustardSeedNetworks/foundation/pkg/corewlan` | macOS Wi-Fi via Apple's CoreWLAN framework (cgo + Objective-C): scan, associated network, interface list, saved networks, associate/disassociate, radio power. Replaces the `airport` CLI, removed in macOS 26. **darwin-only** — a `!darwin` stub returns `ErrUnsupported`. |
 | `github.com/MustardSeedNetworks/foundation/pkg/corebluetooth` | macOS Bluetooth LE scanning via Apple's CoreBluetooth framework (cgo + Objective-C): the peripherals heard with name, RSSI, TX power, manufacturer data and service UUIDs, and the process's Bluetooth authorization. A process without the user's grant gets `ErrUnauthorized`, never an empty scan. **darwin-only** — a `!darwin` stub returns `ErrUnsupported`. |
 | `github.com/MustardSeedNetworks/foundation/pkg/lockout` | The login guard for single-account products: account lockout with in-flight accounting, per-client and global caps on concurrent password hashes with a bounded wait, and a dummy hash when refused. Limits are passed in by the product; state is in memory. |
+| `github.com/MustardSeedNetworks/foundation/pkg/session` | Session for single-account products: 15-minute access JWT plus a rotating refresh token in HttpOnly/Secure/SameSite=Strict cookies, an in-memory live-session list so logout, refresh-token reuse and a changed account epoch end a session at once, and CSRF keyed on `sha256(access token)` through `pkg/csrf`. |
 
 ## The product-policy pattern (license)
 
