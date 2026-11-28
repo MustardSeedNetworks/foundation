@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.18.0...v0.19.0) (2026-11-28)
+
+
+### Features
+
+* **session:** add the shared session with rotating refresh tokens ([#264](https://github.com/MustardSeedNetworks/foundation/issues/264)) ([60a0588](https://github.com/MustardSeedNetworks/foundation/commit/60a0588453ad36e3a80f81065ad06905cdf1cdba))
+
 ## [0.18.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.17.0...v0.18.0) (2026-11-28)
 
 
