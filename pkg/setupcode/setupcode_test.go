@@ -373,6 +373,30 @@ func TestFileName(t *testing.T) {
 	}
 }
 
+func TestOutstanding(t *testing.T) {
+	t.Parallel()
+	m, c := newManager(t, DefaultTTL)
+	if _, live := m.Outstanding(); live {
+		t.Fatal("outstanding before Issue")
+	}
+	iss, _ := m.Issue()
+	got, live := m.Outstanding()
+	if !live || got != iss {
+		t.Fatalf("Outstanding = %+v, %v; want %+v, true", got, live, iss)
+	}
+	c.advance(DefaultTTL)
+	if _, live = m.Outstanding(); live {
+		t.Fatal("outstanding after expiry")
+	}
+	iss, _ = m.Issue()
+	if err := m.Redeem(t.Context(), readCode(t, iss), func(context.Context) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if _, live = m.Outstanding(); live {
+		t.Fatal("outstanding after redeem")
+	}
+}
+
 // trust is the process identity on Windows, where a temporary directory sits
 // under a user profile that securedir does not trust by default.
 func trust(t *testing.T) securedir.Options {
