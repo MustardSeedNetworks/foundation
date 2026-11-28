@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.23.0...v0.24.0) (2026-11-28)
+
+
+### Features
+
+* **recovery:** root-only token that resets a password and clears second factors ([#274](https://github.com/MustardSeedNetworks/foundation/issues/274)) ([f8832a4](https://github.com/MustardSeedNetworks/foundation/commit/f8832a43a57f3d45373ae99e734dc91cc1ebc30b))
+
 ## [0.23.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.22.0...v0.23.0) (2026-11-28)
 
 
