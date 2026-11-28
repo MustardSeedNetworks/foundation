@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/credstore"
 	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
 )
 
@@ -37,7 +38,7 @@ func (c *clock) advance(d time.Duration) {
 
 func newManager(t *testing.T, ttl time.Duration) (*Manager, *clock) {
 	t.Helper()
-	m, err := New(filepath.Join(t.TempDir(), "setup"), ttl, Options{})
+	m, err := New(filepath.Join(t.TempDir(), "setup"), ttl, Options{Trust: trust(t)})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -60,18 +61,18 @@ func ok(context.Context) error { return nil }
 func TestNewRejectsBadTTL(t *testing.T) {
 	t.Parallel()
 	for _, ttl := range []time.Duration{0, -time.Second, MaxTTL + time.Nanosecond} {
-		if _, err := New(filepath.Join(t.TempDir(), "s"), ttl, Options{}); !errors.Is(err, ErrTTL) {
+		if _, err := New(filepath.Join(t.TempDir(), "s"), ttl, Options{Trust: trust(t)}); !errors.Is(err, ErrTTL) {
 			t.Errorf("ttl %v: error = %v, want ErrTTL", ttl, err)
 		}
 	}
-	if _, err := New(filepath.Join(t.TempDir(), "s"), DefaultTTL, Options{}); err != nil {
+	if _, err := New(filepath.Join(t.TempDir(), "s"), DefaultTTL, Options{Trust: trust(t)}); err != nil {
 		t.Errorf("DefaultTTL refused: %v", err)
 	}
 }
 
 func TestNewRequiresAbsoluteDir(t *testing.T) {
 	t.Parallel()
-	if _, err := New("relative/setup", DefaultTTL, Options{}); err == nil {
+	if _, err := New("relative/setup", DefaultTTL, Options{Trust: trust(t)}); err == nil {
 		t.Fatal("relative directory accepted")
 	}
 }
@@ -79,7 +80,7 @@ func TestNewRequiresAbsoluteDir(t *testing.T) {
 func TestNewRemovesStaleCodeFile(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "setup")
-	first, err := New(dir, DefaultTTL, Options{})
+	first, err := New(dir, DefaultTTL, Options{Trust: trust(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +88,7 @@ func TestNewRemovesStaleCodeFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = New(dir, DefaultTTL, Options{}); err != nil {
+	if _, err = New(dir, DefaultTTL, Options{Trust: trust(t)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = os.Stat(iss.Path); !errors.Is(err, fs.ErrNotExist) {
@@ -325,7 +326,7 @@ func TestIssueRefusesUntrustedDirectory(t *testing.T) {
 		t.Skip("directory mode is a unix check; Windows ACLs are covered in securedir")
 	}
 	dir := filepath.Join(t.TempDir(), "setup")
-	m, err := New(dir, DefaultTTL, Options{})
+	m, err := New(dir, DefaultTTL, Options{Trust: trust(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +336,7 @@ func TestIssueRefusesUntrustedDirectory(t *testing.T) {
 	if _, err = m.Issue(); !errors.Is(err, securedir.ErrUnsafeAccess) {
 		t.Fatalf("Issue in a world-writable directory: error = %v, want ErrUnsafeAccess", err)
 	}
-	if _, err = New(dir, DefaultTTL, Options{}); !errors.Is(err, securedir.ErrUnsafeAccess) {
+	if _, err = New(dir, DefaultTTL, Options{Trust: trust(t)}); !errors.Is(err, securedir.ErrUnsafeAccess) {
 		t.Fatalf("New on a world-writable directory: error = %v, want ErrUnsafeAccess", err)
 	}
 }
@@ -354,7 +355,7 @@ func chmod(path string, perm fs.FileMode) error { return os.Chmod(path, perm) }
 func TestFileName(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "recovery")
-	m, err := New(dir, DefaultTTL, Options{FileName: "recovery-token"})
+	m, err := New(dir, DefaultTTL, Options{Trust: trust(t), FileName: "recovery-token"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -366,8 +367,19 @@ func TestFileName(t *testing.T) {
 		t.Errorf("code file = %q, want recovery-token", iss.Path)
 	}
 	for _, bad := range []string{"a/b", "../x", "..", ".", string(filepath.Separator) + "x"} {
-		if _, err := New(filepath.Join(t.TempDir(), "s"), DefaultTTL, Options{FileName: bad}); !errors.Is(err, ErrFileName) {
+		if _, err := New(filepath.Join(t.TempDir(), "s"), DefaultTTL, Options{Trust: trust(t), FileName: bad}); !errors.Is(err, ErrFileName) {
 			t.Errorf("FileName %q: error = %v, want ErrFileName", bad, err)
 		}
 	}
+}
+
+// trust is the process identity on Windows, where a temporary directory sits
+// under a user profile that securedir does not trust by default.
+func trust(t *testing.T) securedir.Options {
+	t.Helper()
+	opts, err := credstore.ProcessTrust()
+	if err != nil {
+		t.Fatalf("ProcessTrust: %v", err)
+	}
+	return opts
 }
