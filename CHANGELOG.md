@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.3](https://github.com/MustardSeedNetworks/foundation/compare/v0.16.2...v0.16.3) (2026-11-28)
+
+
+### Documentation
+
+* **adr:** record the encrypted credential store decision (ADR 0005) ([#250](https://github.com/MustardSeedNetworks/foundation/issues/250)) ([dc3b6e0](https://github.com/MustardSeedNetworks/foundation/commit/dc3b6e0d45a35beab468292386b598117bb906f5))
+
 ## [0.16.2](https://github.com/MustardSeedNetworks/foundation/compare/v0.16.1...v0.16.2) (2026-11-28)
 
 
