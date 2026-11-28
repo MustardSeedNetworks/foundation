@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.22.0...v0.23.0) (2026-11-28)
+
+
+### Features
+
+* **setupcode:** one-time first-run setup code and headless password helpers ([#272](https://github.com/MustardSeedNetworks/foundation/issues/272)) ([b499986](https://github.com/MustardSeedNetworks/foundation/commit/b4999861f561cb1d95a5cee73a7ba91888a8b26e))
+
 ## [0.22.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.21.0...v0.22.0) (2026-11-28)
 
 
