@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.27.0...v0.27.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/sigstore/sigstore-go to v1.4.1 ([#286](https://github.com/MustardSeedNetworks/foundation/issues/286)) ([2ecdbbd](https://github.com/MustardSeedNetworks/foundation/commit/2ecdbbd3e7e53c868aa06ea4f50817ab4d667ff7))
+
 ## [0.27.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.26.0...v0.27.0) (2026-11-29)
 
 
