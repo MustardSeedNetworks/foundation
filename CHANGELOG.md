@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.24.0...v0.25.0) (2026-11-29)
+
+
+### Features
+
+* **recovery:** report the outstanding recovery token ([#277](https://github.com/MustardSeedNetworks/foundation/issues/277)) ([bbeea63](https://github.com/MustardSeedNetworks/foundation/commit/bbeea635e8f551f2a113fccfb9bc24ee1cdbdce0))
+
 ## [0.24.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.23.0...v0.24.0) (2026-11-28)
 
 
