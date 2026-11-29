@@ -51,18 +51,13 @@ func readToken(t *testing.T, path string) string {
 }
 
 type recorder struct {
-	hash  string
 	calls int
 	err   error
 }
 
-func (r *recorder) apply(_ context.Context, hash string) error {
+func (r *recorder) apply(context.Context) error {
 	r.calls++
-	if r.err != nil {
-		return r.err
-	}
-	r.hash = hash
-	return nil
+	return r.err
 }
 
 func TestPollWithoutTrigger(t *testing.T) {
@@ -122,7 +117,7 @@ func TestOutstanding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = m.Recover(t.Context(), readToken(t, issued.Path), "h", (&recorder{}).apply); err != nil {
+	if err = m.Recover(t.Context(), readToken(t, issued.Path), (&recorder{}).apply); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := m.Outstanding(); ok {
@@ -149,7 +144,7 @@ func TestPollIssuesAgainAfterExpiry(t *testing.T) {
 	if readToken(t, second.Path) == old {
 		t.Fatal("expired token was reissued unchanged")
 	}
-	if err = m.Recover(t.Context(), old, "h", (&recorder{}).apply); !errors.Is(err, ErrMismatch) {
+	if err = m.Recover(t.Context(), old, (&recorder{}).apply); !errors.Is(err, ErrMismatch) {
 		t.Fatalf("old token error = %v, want ErrMismatch", err)
 	}
 }
@@ -184,24 +179,24 @@ func TestRecover(t *testing.T) {
 	token := readToken(t, issued.Path)
 	rec := &recorder{}
 
-	if err = m.Recover(t.Context(), "WRONG", "hash", rec.apply); !errors.Is(err, ErrMismatch) || rec.calls != 0 {
+	if err = m.Recover(t.Context(), "WRONG", rec.apply); !errors.Is(err, ErrMismatch) || rec.calls != 0 {
 		t.Fatalf("wrong token: error = %v, apply calls = %d", err, rec.calls)
 	}
 
 	failure := errors.New("disk full")
 	rec.err = failure
-	if err = m.Recover(t.Context(), token, "hash", rec.apply); !errors.Is(err, failure) {
+	if err = m.Recover(t.Context(), token, rec.apply); !errors.Is(err, failure) {
 		t.Fatalf("failed apply: error = %v, want its own error", err)
 	}
 	rec.err = nil
 
-	if err = m.Recover(t.Context(), token, "hash", rec.apply); err != nil {
+	if err = m.Recover(t.Context(), token, rec.apply); err != nil {
 		t.Fatalf("Recover after a failed apply: %v", err)
 	}
-	if rec.hash != "hash" {
-		t.Fatalf("apply received %q", rec.hash)
+	if rec.calls != 2 {
+		t.Fatalf("apply ran %d times, want 2 (one failed, one succeeded)", rec.calls)
 	}
-	if err = m.Recover(t.Context(), token, "other", rec.apply); !errors.Is(err, ErrNoToken) {
+	if err = m.Recover(t.Context(), token, rec.apply); !errors.Is(err, ErrNoToken) {
 		t.Fatalf("second Recover error = %v, want ErrNoToken", err)
 	}
 	if _, err = os.Stat(issued.Path); !errors.Is(err, fs.ErrNotExist) {
@@ -212,7 +207,7 @@ func TestRecover(t *testing.T) {
 func TestRecoverWithoutTrigger(t *testing.T) {
 	t.Parallel()
 	m := newManager(t, DefaultTTL)
-	if err := m.Recover(t.Context(), "x", "h", (&recorder{}).apply); !errors.Is(err, ErrNoToken) {
+	if err := m.Recover(t.Context(), "x", (&recorder{}).apply); !errors.Is(err, ErrNoToken) {
 		t.Fatalf("error = %v, want ErrNoToken", err)
 	}
 }
@@ -250,9 +245,13 @@ func TestRecoverThroughCredstore(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	apply := func(_ context.Context, hash string) error {
+	newHash, err := password.Hash("the new password 2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	apply := func(context.Context) error {
 		return store.Update(func(a *credstore.Account) error {
-			a.PasswordHash = hash
+			a.PasswordHash = newHash
 			a.TOTPSecret = ""
 			a.Passkeys = nil
 			return nil
@@ -264,11 +263,7 @@ func TestRecoverThroughCredstore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	newHash, err := password.Hash("the new password 2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = m.Recover(t.Context(), readToken(t, issued.Path), newHash, apply); err != nil {
+	if err = m.Recover(t.Context(), readToken(t, issued.Path), apply); err != nil {
 		t.Fatalf("Recover: %v", err)
 	}
 

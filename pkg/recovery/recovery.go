@@ -12,9 +12,10 @@
 //     one-time token to a 0600 file, using [setupcode] for the token itself:
 //     single use, expiring, constant-time.
 //  3. The operator reads the token and submits it with a new password.
-//  4. [Manager.Recover] checks the token and calls the caller's [Apply], which
-//     must set the new hash and clear the account's second factors in one
-//     durable write. The token is spent only if Apply succeeds.
+//  4. [Manager.Recover] checks the token and only then calls the caller's
+//     [Apply], which runs the password policy and the hash and sets the new
+//     hash and clears the account's second factors in one durable write. The
+//     token is spent only if Apply succeeds.
 //
 // Recovery clears TOTP and passkeys (owner decision, 2026-11-28): a path that
 // kept them would hand filesystem access the password but not the account, and
@@ -69,16 +70,30 @@ var (
 	ErrLeftover = setupcode.ErrLeftover
 )
 
-// Apply performs the recovery write. It must, in one durable write, replace
-// the password hash with passwordHash and remove the TOTP secret and every
-// passkey, and invalidate existing sessions (the credential store does this by
-// bumping its epoch when the hash changes). Never clear factors and set the
-// hash in two writes: a crash between them leaves a recovered password beside
-// the old second factors.
+// Apply performs the recovery once the token has matched. It runs the password
+// policy and derives the hash here, not before Recover: the token check is
+// cheap and constant-time, so a caller without the token never reaches the
+// expensive hash. Run the hash under lockout.Guard.Hash, which bounds it by
+// the login's concurrency caps. Then, in one durable write, replace the
+// password hash and remove the TOTP secret and every passkey, and invalidate
+// existing sessions (the credential store does this by bumping its epoch when
+// the hash changes). Never clear factors and set the hash in two writes: a
+// crash between them leaves a recovered password beside the old second
+// factors. An error, a rejected password included, leaves the token valid.
 //
 // With the credential store:
 //
-//	func(ctx context.Context, hash string) error {
+//	func(ctx context.Context) error {
+//		if _, err := passwordpolicy.Check(ctx, plaintext, policy); err != nil {
+//			return err
+//		}
+//		var hash string
+//		if err := guard.Hash(ctx, client, func() (err error) {
+//			hash, err = password.Hash(plaintext)
+//			return err
+//		}); err != nil {
+//			return err
+//		}
 //		return store.Update(func(a *credstore.Account) error {
 //			a.PasswordHash = hash
 //			a.TOTPSecret = ""
@@ -88,7 +103,7 @@ var (
 //	}
 //
 // A product with its own database does the equivalent in one transaction.
-type Apply func(ctx context.Context, passwordHash string) error
+type Apply func(ctx context.Context) error
 
 // Options configures a [Manager].
 type Options struct {
@@ -158,13 +173,11 @@ func (m *Manager) Poll() (setupcode.Issued, bool, error) {
 	return issued, true, nil
 }
 
-// Recover checks token and, if it is the outstanding one, calls apply with
-// passwordHash. The token is spent only when apply returns nil. The caller has
-// already run the password policy and hashed the password; the hash is all that
-// reaches this package. Errors from the token are the Err values above; apply's
-// error is returned unchanged.
-func (m *Manager) Recover(ctx context.Context, token, passwordHash string, apply Apply) error {
+// Recover checks token and, if it is the outstanding one, calls apply. The
+// token is spent only when apply returns nil. Errors from the token are the
+// Err values above; apply's error is returned unchanged.
+func (m *Manager) Recover(ctx context.Context, token string, apply Apply) error {
 	return m.tokens.Redeem(ctx, token, func(ctx context.Context) error {
-		return apply(ctx, passwordHash)
+		return apply(ctx)
 	})
 }
