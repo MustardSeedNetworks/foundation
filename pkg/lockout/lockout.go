@@ -180,6 +180,21 @@ func (g *Guard) CheckPassword(ctx context.Context, client string, isAccount bool
 	return nil
 }
 
+// Hash runs fn, which derives a password hash outside a login (first-run
+// setup, recovery, a password change), under the same per-client and global
+// hashing caps as [Guard.CheckPassword]. Those paths are reachable before
+// anyone is signed in, so without the caps an unauthenticated caller could
+// start any number of 64 MiB derivations. It returns [ErrBusy], without
+// calling fn, when no slot is free. It never counts toward the lock.
+func (g *Guard) Hash(ctx context.Context, client string, fn func() error) error {
+	release, err := g.gate.acquire(ctx, client)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return fn()
+}
+
 // Locked reports whether password logins are currently refused.
 func (g *Guard) Locked() bool {
 	g.mu.Lock()

@@ -386,3 +386,33 @@ func TestBusyRefusalIsNotAFailure(t *testing.T) {
 		t.Fatalf("login once the slots freed: %v", err)
 	}
 }
+
+// Hash shares the hashing caps with logins, so setup and recovery cannot be
+// used to start unbounded derivations, and a refusal never calls fn.
+func TestHashRunsUnderTheHashingCaps(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, nil)
+	var held []func()
+	for range clientCap {
+		release, err := f.guard.AcquireVerifyForTest(t.Context(), "198.51.100.1")
+		if err != nil {
+			t.Fatalf("within the cap: %v", err)
+		}
+		held = append(held, release)
+	}
+	called := false
+	err := f.guard.Hash(t.Context(), "198.51.100.1", func() error { called = true; return nil })
+	if !errors.Is(err, lockout.ErrBusy) || called {
+		t.Fatalf("Hash over the client cap = %v (fn called %v); want ErrBusy, not called", err, called)
+	}
+	for _, release := range held {
+		release()
+	}
+	want := errors.New("fn result")
+	if err = f.guard.Hash(t.Context(), "198.51.100.1", func() error { return want }); !errors.Is(err, want) {
+		t.Fatalf("Hash with a free slot = %v, want fn's error", err)
+	}
+	if f.guard.Locked() {
+		t.Fatal("Hash counted toward the lock")
+	}
+}
