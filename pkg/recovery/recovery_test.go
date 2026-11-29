@@ -106,6 +106,28 @@ func TestPollIssuesOneTokenPerTrigger(t *testing.T) {
 	if got := readToken(t, first.Path); got != token {
 		t.Fatalf("token changed from %q to %q while live", token, got)
 	}
+	if live, ok := m.Outstanding(); !ok || live != first {
+		t.Fatalf("Outstanding = %+v, %v; want %+v, true", live, ok, first)
+	}
+}
+
+func TestOutstanding(t *testing.T) {
+	t.Parallel()
+	m := newManager(t, DefaultTTL)
+	if _, ok := m.Outstanding(); ok {
+		t.Fatal("Outstanding before any trigger = true")
+	}
+	touch(t, m.TriggerPath())
+	issued, _, err := m.Poll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = m.Recover(t.Context(), readToken(t, issued.Path), "h", (&recorder{}).apply); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m.Outstanding(); ok {
+		t.Fatal("Outstanding after the token was spent = true")
+	}
 }
 
 func TestPollIssuesAgainAfterExpiry(t *testing.T) {

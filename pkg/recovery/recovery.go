@@ -120,6 +120,11 @@ func New(dir string, ttl time.Duration, opts Options) (*Manager, error) {
 // TriggerPath is the file the operator creates to request a token.
 func (m *Manager) TriggerPath() string { return m.trigger }
 
+// Outstanding reports the token that can still be redeemed, if any, so a login
+// page can keep offering recovery while the operator reads the token file.
+// Poll reports a token only on the request that issued it.
+func (m *Manager) Outstanding() (setupcode.Issued, bool) { return m.tokens.Outstanding() }
+
 // Poll looks for the trigger. When it is there, Poll removes it and issues a
 // token, so one request opens one window; the operator creates the trigger again
 // for another. It returns the new token's location, or false when there was
