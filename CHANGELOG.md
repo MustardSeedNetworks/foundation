@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.27.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.26.0...v0.27.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* **recovery:** Recover(ctx, token, apply) and Apply func(ctx) error; the password hash is no longer a parameter.
+
+### Features
+
+* **recovery:** check the token before the password is hashed ([#282](https://github.com/MustardSeedNetworks/foundation/issues/282)) ([8fd49a7](https://github.com/MustardSeedNetworks/foundation/commit/8fd49a726ef33b0cbc18de3f064dc4eb108bee44))
+
 ## [0.26.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.25.0...v0.26.0) (2026-11-29)
 
 
