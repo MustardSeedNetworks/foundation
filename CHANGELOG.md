@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.25.0...v0.26.0) (2026-11-29)
+
+
+### Features
+
+* **lockout:** bound setup and recovery hashing with the login caps ([#280](https://github.com/MustardSeedNetworks/foundation/issues/280)) ([1836442](https://github.com/MustardSeedNetworks/foundation/commit/1836442bfb73871e41200b3d7a75506bd9938aa8))
+
 ## [0.25.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.24.0...v0.25.0) (2026-11-29)
 
 
