@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.2](https://github.com/MustardSeedNetworks/foundation/compare/v0.27.1...v0.27.2) (2026-11-30)
+
+
+### Miscellaneous
+
+* release main ([#293](https://github.com/MustardSeedNetworks/foundation/issues/293)) ([440dce6](https://github.com/MustardSeedNetworks/foundation/commit/440dce6ca50d56db7a19e12ad49af83d3512eea0))
+
 ## [0.27.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.27.0...v0.27.1) (2026-11-29)
 
 
