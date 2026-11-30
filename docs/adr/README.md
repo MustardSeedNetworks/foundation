@@ -11,3 +11,4 @@ Accepted · Amended · Superseded.
 | [0003](0003-supervised-workers-with-a-per-worker-restart-policy.md) | Supervised workers with a per-worker restart policy | Accepted |
 | [0004](0004-one-route-registrar-with-one-canonical-order.md) | One route registrar with one canonical order | Accepted |
 | [0005](0005-encrypted-credential-store.md) | One encrypted credential store for single-account products | Accepted |
+| [0006](0006-actionable-errors.md) | Actionable errors: one shape, logged at the write site | Accepted |

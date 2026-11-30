@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -98,6 +99,7 @@ func TestLoadStatusFailsClosed(t *testing.T) {
 		wantStatus    LoadStatus
 		wantUsable    bool
 		wantLoadErr   bool
+		wantReason    Reason
 		wantTrialOK   bool
 		wantActivated bool
 	}{
@@ -132,6 +134,7 @@ func TestLoadStatusFailsClosed(t *testing.T) {
 			wantStatus:  StatusMalformed,
 			wantUsable:  false,
 			wantLoadErr: true,
+			wantReason:  ReasonWrongDevice,
 		},
 		{
 			// A signed licence whose term has run out is an authentic file,
@@ -168,6 +171,7 @@ func TestLoadStatusFailsClosed(t *testing.T) {
 			wantStatus:  StatusUnverified,
 			wantUsable:  false,
 			wantLoadErr: true,
+			wantReason:  ReasonMalformed,
 		},
 	}
 
@@ -190,6 +194,12 @@ func TestLoadStatusFailsClosed(t *testing.T) {
 			}
 			if gotErr := m.LoadError(); (gotErr != nil) != tc.wantLoadErr {
 				t.Errorf("LoadError = %v, want error: %v", gotErr, tc.wantLoadErr)
+			}
+			if tc.wantReason != "" {
+				var rej *RejectError
+				if !errors.As(m.LoadError(), &rej) || rej.Reason != tc.wantReason || rej.Hint() == "" {
+					t.Errorf("LoadError = %v, want reason %s with a hint", m.LoadError(), tc.wantReason)
+				}
 			}
 			if got := m.IsActivated(); got != tc.wantActivated {
 				t.Errorf("IsActivated = %v, want %v", got, tc.wantActivated)
