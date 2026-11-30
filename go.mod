@@ -2,6 +2,10 @@ module github.com/MustardSeedNetworks/foundation
 
 go 1.27.4
 
+// v0.28.0: truststore install-ca could trust a certificate planted in the
+// working directory (#297). Use v0.28.1 or later.
+retract v0.28.0
+
 require (
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/golang-jwt/jwt/v5 v5.3.1

@@ -81,6 +81,10 @@ func Resolve(ctx context.Context, logger *slog.Logger, err error) (*Error, strin
 // code maps to. It sets Retry-After when the error advises a retry delay.
 func Write(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err error) {
 	e, id := Resolve(r.Context(), logger, err)
+	writeBody(w, e, id, e.Code.HTTPStatus())
+}
+
+func writeBody(w http.ResponseWriter, e *Error, id string, status int) {
 	body := e.body(id)
 	h := w.Header()
 	h.Set("Content-Type", "application/json; charset=utf-8")
@@ -91,21 +95,24 @@ func Write(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err erro
 	if body.RetryAfter > 0 {
 		h.Set("Retry-After", strconv.Itoa(body.RetryAfter))
 	}
-	w.WriteHeader(e.Code.HTTPStatus())
+	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)
 }
 
 // ErrorFunc adapts [Write] to the registrar and CSRF envelope hook
 // (route.ErrorFunc / csrf.ErrorFunc), so method-gate, panic and CSRF responses
-// use the same shape as handler errors. The middleware's own code string is
-// kept in the log; the wire code is the closed-set member for the status.
+// use the same shape as handler errors. The status the middleware chose is
+// written unchanged (a 405 stays a 405, with its Allow header); the body's code
+// is the closed-set member for that status, and the middleware's own code
+// string is kept in the log.
 func ErrorFunc(logger *slog.Logger) func(w http.ResponseWriter, r *http.Request, status int, code, message string) {
 	return func(w http.ResponseWriter, r *http.Request, status int, code, message string) {
 		e := &Error{Code: codeForStatus(status), Message: message, Hint: hintForStatus(status)}
 		if code != "" {
 			e.cause = middlewareCode(code)
 		}
-		Write(w, r, logger, e)
+		resolved, id := Resolve(r.Context(), logger, e)
+		writeBody(w, resolved, id, status)
 	}
 }
 

@@ -227,6 +227,8 @@ func TestErrorFunc(t *testing.T) {
 		{http.StatusServiceUnavailable, apierr.Unavailable},
 		{http.StatusGatewayTimeout, apierr.Unreachable},
 		{http.StatusTeapot, apierr.InvalidInput},
+		{http.StatusRequestEntityTooLarge, apierr.InvalidInput},
+		{http.StatusPreconditionFailed, apierr.Precondition},
 	}
 	for _, tc := range tests {
 		t.Run(http.StatusText(tc.status), func(t *testing.T) {
@@ -234,8 +236,8 @@ func TestErrorFunc(t *testing.T) {
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
 			apierr.ErrorFunc(l.logger())(rec, req, tc.status, "csrf_invalid", "The request was refused.")
-			if rec.Code != tc.code.HTTPStatus() {
-				t.Errorf("status = %d, want %d", rec.Code, tc.code.HTTPStatus())
+			if rec.Code != tc.status {
+				t.Errorf("status = %d, want the middleware's %d unchanged", rec.Code, tc.status)
 			}
 			if b := decode(t, rec); b.Code != tc.code {
 				t.Errorf("code = %s, want %s", b.Code, tc.code)
