@@ -54,8 +54,13 @@ type CertOptions struct {
 // ECDSA P-256, not the RSA-4096 three of the four products generated: it is
 // the modern default, the handshake is materially cheaper, and the key
 // generation does not stall a first start on a small box. The certificate is
-// its own CA so an operator can install it in a trust store (what seed's
-// truststore and mkcert do with it) rather than clicking through a warning.
+// its own CA so an operator can install it in a trust store (what install-ca
+// does with it) rather than clicking through a warning; a leaf that is not a
+// CA cannot be a trust anchor. Because trusting it hands its key the power to
+// vouch for names, it is constrained to vouch only for its own: critical name
+// constraints permit exactly its DNS and loopback SANs, and a path length of
+// zero forbids it from signing another CA. Should the key ever leak, it can
+// impersonate this service and nothing else.
 func SelfSignedCertificate(opts CertOptions) (tls.Certificate, error) {
 	certPEM, keyPEM, err := selfSignedPEM(opts)
 	if err != nil {
@@ -237,7 +242,8 @@ func fingerprint(der []byte) string {
 }
 
 // certificateProblem reports why cert is no longer usable for opts — expired,
-// or not covering a name asked for or loopback — and "" when it still is.
+// an unconstrained CA from before name constraints, or not covering a name
+// asked for or loopback — and "" when it still is.
 func certificateProblem(cert tls.Certificate, opts CertOptions) string {
 	if len(cert.Certificate) == 0 {
 		return "no certificate in the file"
@@ -248,6 +254,9 @@ func certificateProblem(cert tls.Certificate, opts CertOptions) string {
 	}
 	if time.Now().After(leaf.NotAfter) {
 		return "expired"
+	}
+	if leaf.IsCA && (!leaf.PermittedDNSDomainsCritical || !leaf.MaxPathLenZero) {
+		return "an unconstrained CA (it could vouch for any name once trusted)"
 	}
 	for _, name := range names(opts) {
 		if leaf.VerifyHostname(name) != nil {
@@ -267,6 +276,19 @@ func names(opts CertOptions) []string {
 		return []string{"localhost"}
 	}
 	return opts.DNSNames
+}
+
+// hostRanges is each address as a single-host range, for name constraints.
+func hostRanges(ips []net.IP) []*net.IPNet {
+	ranges := make([]*net.IPNet, 0, len(ips))
+	for _, ip := range ips {
+		bits := 8 * net.IPv6len
+		if v4 := ip.To4(); v4 != nil {
+			ip, bits = v4, 8*net.IPv4len
+		}
+		ranges = append(ranges, &net.IPNet{IP: ip, Mask: net.CIDRMask(bits, bits)})
+	}
+	return ranges
 }
 
 func loopbackIPs() []net.IP {
@@ -300,8 +322,13 @@ func selfSignedPEM(opts CertOptions) (certPEM, keyPEM []byte, err error) {
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		BasicConstraintsValid: true,
 		IsCA:                  true,
+		MaxPathLenZero:        true,
 		DNSNames:              names(opts),
 		IPAddresses:           loopbackIPs(),
+
+		PermittedDNSDomainsCritical: true,
+		PermittedDNSDomains:         names(opts),
+		PermittedIPRanges:           hostRanges(loopbackIPs()),
 	}
 
 	der, createErr := x509.CreateCertificate(rand.Reader, &template, &template, &key.PublicKey, key)

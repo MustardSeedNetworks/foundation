@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
@@ -18,6 +19,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -272,4 +274,131 @@ func sha256Fingerprint(der []byte) string {
 		pairs = append(pairs, digits[i:i+2])
 	}
 	return strings.Join(pairs, ":")
+}
+
+// Once trusted, the certificate's key can vouch only for this service: its
+// name constraints are critical and permit exactly its own names and the
+// loopback addresses, and a zero path length stops it signing another CA.
+func TestSelfSignedCertificateIsConstrainedToItsOwnNames(t *testing.T) {
+	names := []string{"localhost", "seed.local"}
+	cert, err := httpserver.SelfSignedCertificate(httpserver.CertOptions{DNSNames: names})
+	if err != nil {
+		t.Fatalf("SelfSignedCertificate: %v", err)
+	}
+	root := leaf(t, cert)
+	if !root.PermittedDNSDomainsCritical || !slices.Equal(root.PermittedDNSDomains, names) {
+		t.Errorf("DNS constraints = %v (critical %t), want exactly %v, critical", root.PermittedDNSDomains,
+			root.PermittedDNSDomainsCritical, names)
+	}
+	var ranges []string
+	for _, r := range root.PermittedIPRanges {
+		ranges = append(ranges, r.String())
+	}
+	if !slices.Equal(ranges, []string{"127.0.0.1/32", "::1/128"}) {
+		t.Errorf("IP constraints = %v, want the two loopback hosts", ranges)
+	}
+	if !root.MaxPathLenZero || root.MaxPathLen != 0 {
+		t.Errorf("path length = %d (zero %t), want 0", root.MaxPathLen, root.MaxPathLenZero)
+	}
+
+	roots := x509.NewCertPool()
+	roots.AddCert(root)
+	key, ok := cert.PrivateKey.(*ecdsa.PrivateKey)
+	if !ok {
+		t.Fatalf("private key is %T, want ECDSA", cert.PrivateKey)
+	}
+	issue := func(dns string, ip net.IP) *x509.Certificate {
+		t.Helper()
+		childKey, keyErr := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if keyErr != nil {
+			t.Fatal(keyErr)
+		}
+		tmpl := &x509.Certificate{
+			SerialNumber: big.NewInt(time.Now().UnixNano()), Subject: pkix.Name{CommonName: dns},
+			NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour),
+			ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, KeyUsage: x509.KeyUsageDigitalSignature,
+			BasicConstraintsValid: true,
+		}
+		if dns != "" {
+			tmpl.DNSNames = []string{dns}
+		}
+		if ip != nil {
+			tmpl.IPAddresses = []net.IP{ip}
+		}
+		der, createErr := x509.CreateCertificate(rand.Reader, tmpl, root, &childKey.PublicKey, key)
+		if createErr != nil {
+			t.Fatal(createErr)
+		}
+		child, parseErr := x509.ParseCertificate(der)
+		if parseErr != nil {
+			t.Fatal(parseErr)
+		}
+		return child
+	}
+	verify := func(c *x509.Certificate, name string) error {
+		_, verifyErr := c.Verify(x509.VerifyOptions{
+			DNSName: name, Roots: roots,
+			KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		})
+		return verifyErr
+	}
+
+	for _, tc := range []struct {
+		name string
+		cert *x509.Certificate
+		host string
+	}{
+		{"another domain", issue("bank.example", nil), "bank.example"},
+		{"another address", issue("", net.IPv4(10, 0, 0, 1)), "10.0.0.1"},
+	} {
+		if verify(tc.cert, tc.host) == nil {
+			t.Errorf("a certificate the trusted key issued for %s verified", tc.name)
+		}
+	}
+	if verify(issue("seed.local", nil), "seed.local") != nil {
+		t.Error("a certificate for the service's own name no longer verifies")
+	}
+}
+
+// A pair generated before name constraints is replaced on the next start:
+// left in place, a trusted copy could vouch for any name.
+func TestEnsureCertificateReplacesAnUnconstrainedCA(t *testing.T) {
+	dir := t.TempDir()
+	certPath := filepath.Join(dir, "server.crt")
+	keyPath := filepath.Join(dir, "server.key")
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(42), Subject: pkix.Name{CommonName: "localhost"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		KeyUsage:    x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, BasicConstraintsValid: true, IsCA: true,
+		DNSNames: []string{"localhost"}, IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1), net.IPv6loopback},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := httpserver.EnsureCertificate(nil, certPath, keyPath, httpserver.CertOptions{DNSNames: []string{"localhost"}})
+	if err != nil {
+		t.Fatalf("EnsureCertificate: %v", err)
+	}
+	replaced := leaf(t, got)
+	if replaced.SerialNumber.Cmp(big.NewInt(42)) == 0 || !replaced.PermittedDNSDomainsCritical {
+		t.Error("EnsureCertificate kept an unconstrained CA")
+	}
 }
