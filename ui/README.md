@@ -30,6 +30,15 @@ Their server-enforced ownership and recent-authentication boundaries must exist
 before replacing the corresponding product flows. Existing TOTP stays supported.
 Sharing this package does not share accounts or introduce cross-product SSO.
 
+## Errors
+
+`@mustardseednetworks/auth-ui/errors` turns any failure into one `ApiError`
+(`code`, `message`, `hint`, `field`, `requestId`, `retryAfter`, `status`) so a
+screen can say what happened and the next step. Use `responseToApiError` for a
+non-OK `fetch` response, `apiErrorFromBody` when the body is already parsed, and
+`toApiError` for a thrown value (Connect error, network failure, abort). A
+non-OK response is never reported as `network`; that code means no response at all.
+
 ## Validation
 
 Use the repository's pinned Node/npm versions, then run from this directory:
