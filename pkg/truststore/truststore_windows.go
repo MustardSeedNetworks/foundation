@@ -7,6 +7,7 @@ package truststore
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 )
 
@@ -29,15 +30,24 @@ func installPlatform(ctx context.Context, _ string, cd certData) (Result, error)
 	return Result{Stores: []string{windowsStore}}, nil
 }
 
-// uninstallPlatform removes the cert from the LocalMachine ROOT store by its
-// SHA-1 thumbprint. A serial number is only unique per issuer, so deleting by
-// serial could remove an unrelated certificate that happens to share it.
+// uninstallPlatform removes the cert from the LocalMachine ROOT store by
+// matching its raw DER bytes in PowerShell. A serial number is only unique per
+// issuer and certutil's other identifiers are hashes or names, so the exact
+// byte comparison is done by the OS against what the store holds.
 func uninstallPlatform(ctx context.Context, _ string, cd certData) (Result, error) {
-	hash := sha1Thumbprint(cd.cert)
-	cmd := exec.CommandContext(ctx, "certutil.exe", "-delstore", "Root", hash)
+	args, env := powershellRemoveCmd(cd.cert)
+	cmd := exec.CommandContext(ctx, "powershell.exe", args...)
+	cmd.Env = append(os.Environ(), env...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return Result{}, fmt.Errorf("certutil -delstore Root %s: %s: %w", hash, trimError(out), err)
+		return Result{}, fmt.Errorf("remove from LocalMachine\\Root: %s: %w", trimError(out), err)
+	}
+	removed, err := parseRemoved(out)
+	if err != nil {
+		return Result{}, err
+	}
+	if removed == 0 {
+		return Result{Skipped: []string{windowsStore + ": certificate not present"}}, nil
 	}
 	return Result{Stores: []string{windowsStore}}, nil
 }

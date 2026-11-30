@@ -8,8 +8,10 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/pem"
 	"errors"
@@ -18,6 +20,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -410,16 +413,81 @@ func TestInstallCA_RefusesUntrustedInstalledDirectory(t *testing.T) {
 	}
 }
 
-func TestSHA1Thumbprint(t *testing.T) {
+func TestSecurityDeleteArgs(t *testing.T) {
 	t.Parallel()
-	a := sha1Thumbprint(writeServerCert(t, t.TempDir(), fixedNow.Add(time.Hour)))
-	b := sha1Thumbprint(writeServerCert(t, t.TempDir(), fixedNow.Add(time.Hour)))
-	for _, got := range []string{a, b} {
-		if _, err := hex.DecodeString(got); err != nil || len(got) != 40 || got != strings.ToUpper(got) {
-			t.Errorf("thumbprint %q is not 40 uppercase hex digits", got)
+	cert := writeServerCert(t, t.TempDir(), fixedNow.Add(time.Hour))
+	sum := sha256.Sum256(cert.Raw)
+	want := []string{"delete-certificate", "-Z", strings.ToUpper(hex.EncodeToString(sum[:])), "-t", "/Library/Keychains/System.keychain"}
+	if got := securityDeleteArgs(cert); !slices.Equal(got, want) {
+		t.Errorf("securityDeleteArgs = %q, want %q", got, want)
+	}
+	for _, a := range securityDeleteArgs(cert) {
+		if a == "-c" || a == cert.Subject.CommonName {
+			t.Errorf("argv selects by name: %q", a)
 		}
 	}
-	if a == b {
-		t.Error("two different certificates share a thumbprint")
+}
+
+// Two certificates can share a serial number; the removal must be keyed on the
+// whole DER, so a different certificate with the same serial is never matched.
+func TestPowershellRemoveCmd(t *testing.T) {
+	t.Parallel()
+	a := writeServerCert(t, t.TempDir(), fixedNow.Add(time.Hour))
+	b := writeServerCert(t, t.TempDir(), fixedNow.Add(time.Hour))
+	if a.SerialNumber.Cmp(b.SerialNumber) != 0 || bytes.Equal(a.Raw, b.Raw) {
+		t.Fatal("fixture must be two different certificates with the same serial")
+	}
+
+	argsA, envA := powershellRemoveCmd(a)
+	argsB, envB := powershellRemoveCmd(b)
+	wantArgs := []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", removeScript}
+	if !slices.Equal(argsA, wantArgs) || !slices.Equal(argsB, wantArgs) {
+		t.Errorf("argv must be the constant script for every certificate: %q", argsA)
+	}
+	if slices.Equal(envA, envB) {
+		t.Error("two different certificates produced the same match key")
+	}
+	if want := []string{"TRUSTSTORE_DER_B64=" + base64.StdEncoding.EncodeToString(a.Raw)}; !slices.Equal(envA, want) {
+		t.Errorf("env = %q, want %q", envA, want)
+	}
+	for _, banned := range []string{"SerialNumber", "Subject", "Thumbprint", "-ceq $want"} {
+		if banned == "-ceq $want" {
+			if !strings.Contains(removeScript, banned) {
+				t.Errorf("script must compare raw bytes case-sensitively (%s)", banned)
+			}
+			continue
+		}
+		if strings.Contains(removeScript, banned) {
+			t.Errorf("script matches on %s", banned)
+		}
+	}
+	if strings.Contains(strings.Join(argsA, " "), base64.StdEncoding.EncodeToString(a.Raw)) {
+		t.Error("certificate bytes were interpolated into the script")
+	}
+}
+
+func TestParseRemoved(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		out     string
+		want    int
+		wantErr bool
+	}{
+		{"one", "removed=1\r\n", 1, false},
+		{"none", "noise\nremoved=0\n", 0, false},
+		{"more than one", "removed=2\n", 0, true},
+		{"negative", "removed=-1", 0, true},
+		{"garbage count", "removed=x", 0, true},
+		{"no marker", "Access denied", 0, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := parseRemoved([]byte(tt.out))
+			if (err != nil) != tt.wantErr || got != tt.want {
+				t.Errorf("parseRemoved(%q) = %d, %v; want %d, err=%v", tt.out, got, err, tt.want, tt.wantErr)
+			}
+		})
 	}
 }
