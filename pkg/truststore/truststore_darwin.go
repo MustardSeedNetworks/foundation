@@ -16,30 +16,49 @@ import (
 // "Always Trust" for SSL.
 const systemKeychain = "/Library/Keychains/System.keychain"
 
-func installPlatform(ctx context.Context, _, certPath string) (Result, error) {
+const darwinStore = "macOS System Keychain (" + systemKeychain + ")"
+
+func installPlatform(ctx context.Context, _ string, cd certData) (Result, error) {
 	// `security add-trusted-cert -d -k <keychain> <cert>` installs the cert
 	// and applies SSL trust. Requires root (the binary is meant to be run
 	// under sudo) — security(1) will prompt otherwise.
-	cmd := exec.CommandContext(ctx, "security",
-		"add-trusted-cert", "-d", "-r", "trustRoot",
-		"-k", systemKeychain, certPath)
-	out, err := cmd.CombinedOutput()
+	err := withTempCert(cd.pem, func(path string) error {
+		cmd := exec.CommandContext(ctx, "security",
+			"add-trusted-cert", "-d", "-r", "trustRoot",
+			"-k", systemKeychain, path)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("security add-trusted-cert: %s: %w", trimError(out), err)
+		}
+		return nil
+	})
 	if err != nil {
-		return Result{}, fmt.Errorf("security add-trusted-cert: %s: %w", trimError(out), err)
+		return Result{}, err
 	}
-	return Result{
-		Stores: []string{"macOS System Keychain (" + systemKeychain + ")"},
-	}, nil
+	return Result{Stores: []string{darwinStore}}, nil
 }
 
-func uninstallPlatform(ctx context.Context, _, certPath string) (Result, error) {
-	cmd := exec.CommandContext(ctx, "security",
-		"remove-trusted-cert", "-d", certPath)
+// uninstallPlatform drops the admin trust settings for exactly this
+// certificate (remove-trusted-cert matches on the certificate data), then
+// deletes it from the keychain by SHA-1 hash, never by name: another
+// certificate with the same common name must survive.
+func uninstallPlatform(ctx context.Context, _ string, cd certData) (Result, error) {
+	err := withTempCert(cd.pem, func(path string) error {
+		cmd := exec.CommandContext(ctx, "security", "remove-trusted-cert", "-d", path)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("security remove-trusted-cert: %s: %w", trimError(out), err)
+		}
+		return nil
+	})
+	if err != nil {
+		return Result{}, err
+	}
+	hash := sha1Thumbprint(cd.cert)
+	cmd := exec.CommandContext(ctx, "security", "delete-certificate", "-Z", hash, "-t", systemKeychain)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return Result{}, fmt.Errorf("security remove-trusted-cert: %s: %w", trimError(out), err)
+		return Result{}, fmt.Errorf("security delete-certificate -Z %s: %s: %w", hash, trimError(out), err)
 	}
-	return Result{
-		Stores: []string{"macOS System Keychain (" + systemKeychain + ")"},
-	}, nil
+	return Result{Stores: []string{darwinStore}}, nil
 }

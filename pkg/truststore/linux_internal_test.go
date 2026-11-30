@@ -5,6 +5,7 @@
 package truststore
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -153,13 +154,9 @@ func fakeStore(t *testing.T, refreshErr error) (linuxStore, *int) {
 	}, calls
 }
 
-func writeCert(t *testing.T) string {
+func writeCert(t *testing.T) certData {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "server.crt")
-	if err := os.WriteFile(path, []byte(testPEM), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return path
+	return newCertData(t)
 }
 
 func TestInstallToStore(t *testing.T) {
@@ -167,13 +164,14 @@ func TestInstallToStore(t *testing.T) {
 	t.Run("copies the anchor and refreshes", func(t *testing.T) {
 		t.Parallel()
 		store, calls := fakeStore(t, nil)
-		res, err := installToStore(t.Context(), store, "seed", writeCert(t))
+		cd := writeCert(t)
+		res, err := installToStore(t.Context(), store, "seed", cd)
 		if err != nil {
 			t.Fatalf("installToStore: %v", err)
 		}
 		want := filepath.Join(store.AnchorDir, "seed-root.crt")
-		if data, _ := os.ReadFile(want); string(data) != testPEM {
-			t.Errorf("anchor %s = %q", want, data)
+		if data, _ := os.ReadFile(want); !bytes.Equal(data, cd.pem) {
+			t.Errorf("anchor %s = %q, want the canonical PEM that was fingerprinted", want, data)
 		}
 		if *calls != 1 {
 			t.Errorf("Refresh ran %d times, want 1", *calls)
@@ -219,7 +217,7 @@ func TestUninstallFromStore(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		res, err := uninstallFromStore(t.Context(), store, "seed")
+		res, err := uninstallFromStore(t.Context(), store, "seed", cert)
 		if err != nil {
 			t.Fatalf("uninstallFromStore: %v", err)
 		}
@@ -236,7 +234,7 @@ func TestUninstallFromStore(t *testing.T) {
 	t.Run("absent anchor is skipped, not an error", func(t *testing.T) {
 		t.Parallel()
 		store, _ := fakeStore(t, nil)
-		res, err := uninstallFromStore(t.Context(), store, "seed")
+		res, err := uninstallFromStore(t.Context(), store, "seed", writeCert(t))
 		if err != nil {
 			t.Fatalf("uninstallFromStore: %v", err)
 		}
@@ -244,6 +242,25 @@ func TestUninstallFromStore(t *testing.T) {
 			t.Errorf("res = %+v, want one skipped entry", res)
 		}
 	})
+}
+
+func TestUninstallFromStore_LeavesADifferentCertificate(t *testing.T) {
+	t.Parallel()
+	store, _ := fakeStore(t, nil)
+	installed, other := writeCert(t), writeCert(t)
+	if _, err := installToStore(t.Context(), store, "seed", installed); err != nil {
+		t.Fatal(err)
+	}
+	res, err := uninstallFromStore(t.Context(), store, "seed", other)
+	if err != nil {
+		t.Fatalf("uninstallFromStore: %v", err)
+	}
+	if !pathExists(filepath.Join(store.AnchorDir, "seed-root.crt")) {
+		t.Error("an anchor holding a different certificate was removed")
+	}
+	if len(res.Stores) != 0 || len(res.Skipped) != 1 || !strings.Contains(res.Skipped[0], "different certificate") {
+		t.Errorf("res = %+v, want one skipped entry naming the mismatch", res)
+	}
 }
 
 // detectLinuxStore reads real system paths, so this asserts the contract it

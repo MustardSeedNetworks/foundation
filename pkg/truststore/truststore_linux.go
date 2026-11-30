@@ -140,20 +140,20 @@ func writeAnchorFile(root, name string, pem []byte) (string, error) {
 	return dst, nil
 }
 
-func installPlatform(ctx context.Context, name, certPath string) (Result, error) {
+func installPlatform(ctx context.Context, name string, cd certData) (Result, error) {
 	store, ok := detectLinuxStore()
 	if !ok {
 		return Result{}, errNoStore
 	}
-	return installToStore(ctx, store, name, certPath)
+	return installToStore(ctx, store, name, cd)
 }
 
-func uninstallPlatform(ctx context.Context, name, _ string) (Result, error) {
+func uninstallPlatform(ctx context.Context, name string, cd certData) (Result, error) {
 	store, ok := detectLinuxStore()
 	if !ok {
 		return Result{}, errNoStore
 	}
-	return uninstallFromStore(ctx, store, name)
+	return uninstallFromStore(ctx, store, name, cd)
 }
 
 var errNoStore = errors.New(
@@ -165,13 +165,8 @@ var errNoStore = errors.New(
 // refreshes the bundle. It takes the store as a value so tests drive it
 // against a temporary directory and a stand-in Refresh instead of the host's
 // real trust store.
-func installToStore(ctx context.Context, store linuxStore, name, certPath string) (Result, error) {
-	pemBytes, readErr := readCertFile(certPath)
-	if readErr != nil {
-		return Result{}, readErr
-	}
-
-	dst, writeErr := writeAnchorFile(store.AnchorDir, store.anchorName(name), pemBytes)
+func installToStore(ctx context.Context, store linuxStore, name string, cd certData) (Result, error) {
+	dst, writeErr := writeAnchorFile(store.AnchorDir, store.anchorName(name), cd.pem)
 	if writeErr != nil {
 		return Result{}, writeErr
 	}
@@ -187,7 +182,7 @@ func installToStore(ctx context.Context, store linuxStore, name, certPath string
 	}, nil
 }
 
-func uninstallFromStore(ctx context.Context, store linuxStore, name string) (Result, error) {
+func uninstallFromStore(ctx context.Context, store linuxStore, name string, cd certData) (Result, error) {
 	dst := store.anchorPath(name)
 	anchor := store.anchorName(name)
 	res := Result{}
@@ -199,6 +194,10 @@ func uninstallFromStore(ctx context.Context, store linuxStore, name string) (Res
 	defer func() { _ = root.Close() }()
 
 	if _, statErr := root.Stat(anchor); statErr == nil {
+		if !anchorHolds(root, anchor, cd) {
+			res.Skipped = append(res.Skipped, store.Label+": "+dst+" holds a different certificate, left in place")
+			return res, nil
+		}
 		if removeErr := root.Remove(anchor); removeErr != nil {
 			return Result{}, fmt.Errorf("remove %s: %w", dst, removeErr)
 		}
@@ -213,4 +212,16 @@ func uninstallFromStore(ctx context.Context, store linuxStore, name string) (Res
 			"%s: %s: %w", store.RefreshLabel, trimError(out), refreshErr)
 	}
 	return res, nil
+}
+
+// anchorHolds reports whether the anchor file is exactly cd's certificate, so
+// uninstalling one certificate never removes another that was written under
+// the same file name.
+func anchorHolds(root *os.Root, anchor string, cd certData) bool {
+	data, err := root.ReadFile(anchor)
+	if err != nil {
+		return false
+	}
+	have, err := parseCert(data)
+	return err == nil && have.cert.Equal(cd.cert)
 }

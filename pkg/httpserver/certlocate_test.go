@@ -139,7 +139,7 @@ func TestLocatorAllMissingNamesEveryPath(t *testing.T) {
 	if !errors.As(err, &nf) {
 		t.Fatalf("Find() error = %v, want *NotFoundError", err)
 	}
-	want := []string{certIn(a), certIn(b), certIn(filepath.Join(root, "certs"))}
+	want := []string{certIn(a), certIn(b)}
 	if !slices.Equal(nf.Tried, want) {
 		t.Fatalf("Tried = %q, want %q", nf.Tried, want)
 	}
@@ -254,4 +254,106 @@ func evalDir(t *testing.T, p string) string {
 		return p
 	}
 	return r
+}
+
+// install-ca runs as root, so a certificate planted in the directory root
+// happens to be in must never be reachable. The daemon, which owns its working
+// directory, still finds it.
+func TestFindNeverUsesWorkingDir(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	seedCert(t, filepath.Join(root, "certs"))
+	loc := httpserver.Locator{Getenv: envOf(nil)}
+
+	if got := loc.Resolve(); !got.Found || got.Source != httpserver.SourceWorkingDir {
+		t.Fatalf("Resolve() = %+v, want the daemon to find ./certs", got)
+	}
+	got, err := loc.Find()
+	var nf *httpserver.NotFoundError
+	if !errors.As(err, &nf) || got.Found {
+		t.Fatalf("Find() = %+v, %v; want *NotFoundError and not found", got, err)
+	}
+	if len(nf.Tried) != 0 {
+		t.Errorf("Tried = %q, want none (nothing is configured)", nf.Tried)
+	}
+	if !strings.Contains(err.Error(), "--cert") {
+		t.Errorf("error has no next step:\n%s", err)
+	}
+}
+
+func TestFindVerifiesDiscoveredCertificates(t *testing.T) {
+	root := t.TempDir()
+	envDir := seedCert(t, filepath.Join(root, "env"))
+	installed := seedCert(t, filepath.Join(root, "installed"))
+	firstRun := seedCert(t, filepath.Join(root, "firstrun"))
+	explicit := seedCert(t, filepath.Join(root, "explicit"))
+	env := envOf(map[string]string{"X_CERT_DIR": envDir})
+	denied := errors.New("writable by others")
+
+	tests := []struct {
+		name      string
+		loc       httpserver.Locator
+		wantDir   string
+		wantCheck bool
+	}{
+		{"env", httpserver.Locator{EnvVar: "X_CERT_DIR", Getenv: env}, envDir, true},
+		{"installed", httpserver.Locator{Candidates: []string{installed}, Getenv: env}, installed, true},
+		{"first run", httpserver.Locator{FirstRun: firstRun, Getenv: envOf(nil)}, firstRun, true},
+		{"cert flag is chosen, not discovered", httpserver.Locator{CertFile: certIn(explicit)}, explicit, false},
+		{"dir flag is chosen, not discovered", httpserver.Locator{Dir: explicit}, explicit, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name+"/trusted", func(t *testing.T) {
+			var checked []string
+			defer httpserver.SetVerifyDir(func(dir string) error { checked = append(checked, dir); return nil })()
+			got, err := tt.loc.Find()
+			if err != nil || got.Dir != tt.wantDir {
+				t.Fatalf("Find() = %+v, %v", got, err)
+			}
+			if (len(checked) == 1 && checked[0] == tt.wantDir) != tt.wantCheck || (len(checked) != 0) != tt.wantCheck {
+				t.Errorf("verify calls = %q, want check=%v of %s", checked, tt.wantCheck, tt.wantDir)
+			}
+		})
+		t.Run(tt.name+"/untrusted", func(t *testing.T) {
+			defer httpserver.SetVerifyDir(func(string) error { return denied })()
+			_, err := tt.loc.Find()
+			var ue *httpserver.UntrustedError
+			if tt.wantCheck {
+				if !errors.As(err, &ue) || !errors.Is(err, denied) || ue.Path != certIn(tt.wantDir) {
+					t.Errorf("Find() error = %v, want *UntrustedError naming %s", err, certIn(tt.wantDir))
+				}
+			} else if err != nil {
+				t.Errorf("an explicit choice was second-guessed: %v", err)
+			}
+		})
+	}
+}
+
+// worldWritable is the mode a hostile or careless install leaves behind.
+const worldWritable os.FileMode = 0o777
+
+func TestFindRealVerification(t *testing.T) {
+	if filepath.Separator == '\\' {
+		t.Skip("unix permission bits; Windows ACL checks are covered in pkg/securedir")
+	}
+	root := t.TempDir()
+	dir := seedCert(t, filepath.Join(root, "certs"))
+	loc := httpserver.Locator{Candidates: []string{dir}}
+
+	if _, err := loc.Find(); err != nil {
+		t.Fatalf("a private directory was refused: %v", err)
+	}
+	parent, err := os.OpenRoot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = parent.Close() }()
+	if chmodErr := parent.Chmod("certs", worldWritable); chmodErr != nil {
+		t.Fatal(chmodErr)
+	}
+	_, err = loc.Find()
+	var ue *httpserver.UntrustedError
+	if !errors.As(err, &ue) {
+		t.Fatalf("a world-writable directory was trusted: %v", err)
+	}
 }
