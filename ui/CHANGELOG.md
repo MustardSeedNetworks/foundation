@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.2.7...auth-ui-v0.3.0) (2026-11-30)
+
+
+### Features
+
+* **ui:** normalise every product's error shape with toApiError ([#292](https://github.com/MustardSeedNetworks/foundation/issues/292)) ([ecca512](https://github.com/MustardSeedNetworks/foundation/commit/ecca5125ddff258ac6e8eec705a513e7b6b9e24f))
+
 ## [0.2.7](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.2.6...auth-ui-v0.2.7) (2026-11-25)
 
 

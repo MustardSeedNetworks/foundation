@@ -6,6 +6,13 @@
 Its exports are `supportsPasskeys`, `createPasskeyCredential` and
 `getPasskeyCredential`. No HTTP or session policy belongs here.
 
+## Error normalisation
+
+`src/errors.ts` exports `ApiErrorCode`, `ApiError`, `toApiError`,
+`apiErrorFromBody` and `responseToApiError`. It turns Connect errors, the shared
+`pkg/apierr` body and the older seed and stem bodies into one `ApiError`. No
+rendering or transport belongs here.
+
 ## Product boundary
 
 `src/contracts.ts` defines `SignInAdapter`, `SignInOutcome` and `AuthFailure`.

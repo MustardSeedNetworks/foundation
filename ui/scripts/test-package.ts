@@ -32,6 +32,8 @@ try {
     'README.md',
     'dist/contracts.d.ts',
     'dist/contracts.js',
+    'dist/errors.d.ts',
+    'dist/errors.js',
     'dist/webauthn.d.ts',
     'dist/webauthn.js',
     'package.json',
@@ -55,11 +57,14 @@ try {
     join(consumer, 'consumer.ts'),
     `
 import type { SignInAdapter, SignInOutcome } from '@mustardseednetworks/auth-ui/contracts';
+import { type ApiError, toApiError } from '@mustardseednetworks/auth-ui/errors';
 import { createPasskeyCredential, getPasskeyCredential } from '@mustardseednetworks/auth-ui/webauthn';
 const outcome: SignInOutcome = { status: 'authenticated' };
 type Result = Awaited<ReturnType<SignInAdapter['password']>>;
 const result: Result = outcome;
 if (result.status !== 'authenticated') throw new Error('Invalid exported outcome');
+const normalised: ApiError = toApiError(new TypeError('Failed to fetch'));
+if (normalised.code !== 'network') throw new Error('Invalid errors export');
 if (typeof createPasskeyCredential !== 'function' || typeof getPasskeyCredential !== 'function') {
   throw new Error('Missing runtime exports');
 }

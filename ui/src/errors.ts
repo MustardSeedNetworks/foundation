@@ -1,0 +1,235 @@
+// Normalises every product's failure shape into one ApiError the interface can show.
+export type ApiErrorCode =
+  | 'invalid_input'
+  | 'config_invalid'
+  | 'unauthenticated'
+  | 'permission_denied'
+  | 'interface_not_approved'
+  | 'not_found'
+  | 'interface_not_found'
+  | 'conflict'
+  | 'session_conflict'
+  | 'address_conflict'
+  | 'precondition'
+  | 'interface_down'
+  | 'rate_limited'
+  | 'internal'
+  | 'unreachable'
+  | 'unavailable'
+  | 'network'
+  | 'aborted';
+
+export interface ApiError {
+  code: ApiErrorCode;
+  message: string;
+  hint?: string;
+  field?: string;
+  requestId?: string;
+  /** Seconds. */
+  retryAfter?: number;
+  /** HTTP status when there was a response. */
+  status?: number;
+}
+
+const API_ERROR_CODES: ReadonlySet<string> = new Set<ApiErrorCode>([
+  'invalid_input',
+  'config_invalid',
+  'unauthenticated',
+  'permission_denied',
+  'interface_not_approved',
+  'not_found',
+  'interface_not_found',
+  'conflict',
+  'session_conflict',
+  'address_conflict',
+  'precondition',
+  'interface_down',
+  'rate_limited',
+  'internal',
+  'unreachable',
+  'unavailable',
+  'network',
+  'aborted',
+]);
+
+// Codes a server may send; network and aborted exist only client-side.
+const SERVER_CODES: ReadonlySet<string> = new Set(
+  [...API_ERROR_CODES].filter((code) => code !== 'network' && code !== 'aborted'),
+);
+
+const CONNECT_CODES: Readonly<Record<number, ApiErrorCode>> = {
+  3: 'invalid_input',
+  16: 'unauthenticated',
+  7: 'permission_denied',
+  5: 'not_found',
+  6: 'conflict',
+  9: 'precondition',
+  8: 'rate_limited',
+  13: 'internal',
+  14: 'unavailable',
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function text(value: unknown): string | undefined {
+  return typeof value === 'string' && value !== '' ? value : undefined;
+}
+
+function isServerCode(value: unknown): value is ApiErrorCode {
+  return typeof value === 'string' && SERVER_CODES.has(value);
+}
+
+function make(
+  code: ApiErrorCode,
+  message: string,
+  extra: Omit<ApiError, 'code' | 'message'> = {},
+): ApiError {
+  const out: ApiError = { code, message };
+  if (extra.hint !== undefined) out.hint = extra.hint;
+  if (extra.field !== undefined) out.field = extra.field;
+  if (extra.requestId !== undefined) out.requestId = extra.requestId;
+  if (extra.retryAfter !== undefined) out.retryAfter = extra.retryAfter;
+  if (extra.status !== undefined) out.status = extra.status;
+  return out;
+}
+
+function codeFromStatus(status: number): ApiErrorCode {
+  switch (status) {
+    case 400:
+      return 'invalid_input';
+    case 401:
+      return 'unauthenticated';
+    case 403:
+      return 'permission_denied';
+    case 404:
+      return 'not_found';
+    case 409:
+      return 'conflict';
+    case 422:
+      return 'precondition';
+    case 429:
+      return 'rate_limited';
+    case 502:
+    case 504:
+      return 'unreachable';
+    case 503:
+      return 'unavailable';
+  }
+  return status >= 400 && status < 500 ? 'invalid_input' : 'internal';
+}
+
+function retryAfterSeconds(value: unknown): number | undefined {
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? value : undefined;
+  return typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : undefined;
+}
+
+interface ConnectLike {
+  code: number;
+  rawMessage: string;
+  metadata: Headers | undefined;
+}
+
+function asConnect(err: unknown): ConnectLike | undefined {
+  if (!(err instanceof Error)) return undefined;
+  const { code, rawMessage, metadata } = err as Error & Record<string, unknown>;
+  if (typeof code !== 'number' || typeof rawMessage !== 'string') return undefined;
+  const hasHeaders = metadata instanceof Headers;
+  if (err.name !== 'ConnectError' && !hasHeaders) return undefined;
+  return { code, rawMessage, metadata: hasHeaders ? metadata : undefined };
+}
+
+function msnErrorHeader(metadata: Headers | undefined): Record<string, unknown> {
+  const raw = metadata?.get('Msn-Error');
+  if (raw === null || raw === undefined) return {};
+  try {
+    const parsed: unknown = JSON.parse(decodeURIComponent(raw));
+    return isRecord(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function fromConnect(err: ConnectLike): ApiError {
+  const meta = msnErrorHeader(err.metadata);
+  const code = isServerCode(meta.code) ? meta.code : (CONNECT_CODES[err.code] ?? 'internal');
+  const extra: Omit<ApiError, 'code' | 'message'> = {};
+  const hint = text(meta.hint);
+  const field = text(meta.field);
+  const requestId = text(meta.requestId);
+  const retryAfter = retryAfterSeconds(meta.retryAfter);
+  if (hint !== undefined) extra.hint = hint;
+  if (field !== undefined) extra.field = field;
+  if (requestId !== undefined) extra.requestId = requestId;
+  if (retryAfter !== undefined) extra.retryAfter = retryAfter;
+  return make(code, err.rawMessage, extra);
+}
+
+function isApiError(value: unknown): value is ApiError {
+  return (
+    isRecord(value) &&
+    typeof value.code === 'string' &&
+    API_ERROR_CODES.has(value.code) &&
+    typeof value.message === 'string'
+  );
+}
+
+export function toApiError(err: unknown): ApiError {
+  const connect = asConnect(err);
+  if (connect) return fromConnect(connect);
+  if (isApiError(err)) return err;
+  if (err instanceof Error && err.name === 'AbortError') {
+    return make('aborted', 'The action was cancelled.');
+  }
+  if (err instanceof TypeError) {
+    return make('network', 'Could not reach the server.', {
+      hint: 'Check that the service is running and reachable, then retry.',
+    });
+  }
+  return make('internal', 'Something went wrong in the interface.', {
+    hint: 'Retry the action. If it keeps failing, report it with what you were doing.',
+  });
+}
+
+export function apiErrorFromBody(
+  status: number,
+  body: unknown,
+  headers?: Headers,
+  statusText?: string,
+): ApiError {
+  const requestId =
+    (isRecord(body) ? text(body.requestId) : undefined) ?? text(headers?.get('X-Request-ID'));
+  const message = isRecord(body) ? (text(body.message) ?? text(body.error)) : undefined;
+  if (message === undefined) {
+    const named = statusText ? ` ${statusText}` : '';
+    return make(codeFromStatus(status), `The server answered ${status}${named} without details.`, {
+      hint: requestId
+        ? `Look in the service log for the line with request_id=${requestId}.`
+        : 'Look in the service log for the cause.',
+      ...(requestId ? { requestId } : {}),
+      status,
+    });
+  }
+  const record = body as Record<string, unknown>;
+  const extra: Omit<ApiError, 'code' | 'message'> = { status };
+  const hint = text(record.hint) ?? text(record.details);
+  const field = text(record.field);
+  const retryAfter =
+    retryAfterSeconds(record.retryAfter) ?? retryAfterSeconds(headers?.get('Retry-After'));
+  if (hint !== undefined) extra.hint = hint;
+  if (field !== undefined) extra.field = field;
+  if (requestId !== undefined) extra.requestId = requestId;
+  if (retryAfter !== undefined) extra.retryAfter = retryAfter;
+  return make(isServerCode(record.code) ? record.code : codeFromStatus(status), message, extra);
+}
+
+export async function responseToApiError(res: Response): Promise<ApiError> {
+  let body: unknown;
+  try {
+    body = JSON.parse(await res.text());
+  } catch {
+    body = undefined;
+  }
+  return apiErrorFromBody(res.status, body, res.headers, res.statusText);
+}
