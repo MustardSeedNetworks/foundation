@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.29.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.28.1...v0.29.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* **apierr:** license.ErrLicenseInvalid is removed; rejections carry a reason-specific message instead.
+
+### Features
+
+* **apierr:** one actionable error shape, cause classifier and typed licence reasons ([#299](https://github.com/MustardSeedNetworks/foundation/issues/299)) ([7dcc24d](https://github.com/MustardSeedNetworks/foundation/commit/7dcc24ddc574f104e77d94b66670eede75cff028))
+
 ## [0.28.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.28.0...v0.28.1) (2026-11-30)
 
 
