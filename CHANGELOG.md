@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.29.0...v0.29.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **apierr:** keep the middleware's status in ErrorFunc and retract v0.28.0 ([#303](https://github.com/MustardSeedNetworks/foundation/issues/303)) ([77cb0da](https://github.com/MustardSeedNetworks/foundation/commit/77cb0da97ffa935afb3115ea8e66625f5fb2158f))
+
 ## [0.29.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.28.1...v0.29.0) (2026-11-30)
 
 
