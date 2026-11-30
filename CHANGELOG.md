@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.27.2...v0.28.0) (2026-11-30)
+
+
+### Features
+
+* **truststore:** one install-ca core and installed-cert resolution for the fleet ([#295](https://github.com/MustardSeedNetworks/foundation/issues/295)) ([9f9e2ce](https://github.com/MustardSeedNetworks/foundation/commit/9f9e2cef15c72f6432f844115afa0fceaaeb0f5a))
+
 ## [0.27.2](https://github.com/MustardSeedNetworks/foundation/compare/v0.27.1...v0.27.2) (2026-11-30)
 
 
