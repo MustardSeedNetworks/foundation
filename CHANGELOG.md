@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.2](https://github.com/MustardSeedNetworks/foundation/compare/v0.29.1...v0.29.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* **httpserver:** constrain the self-signed CA to its own names ([#306](https://github.com/MustardSeedNetworks/foundation/issues/306)) ([aa259f4](https://github.com/MustardSeedNetworks/foundation/commit/aa259f46a564a980007517b3ad78d766da7bde47)), closes [#305](https://github.com/MustardSeedNetworks/foundation/issues/305)
+
 ## [0.29.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.29.0...v0.29.1) (2026-11-30)
 
 
