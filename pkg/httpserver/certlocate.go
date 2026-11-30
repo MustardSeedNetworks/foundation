@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
 )
 
 // certsDirName is the directory a product keeps its self-signed pair in when
@@ -40,10 +42,21 @@ const (
 //     choice is authoritative: if its certificate is missing the result says
 //     so rather than quietly using another copy.
 //  2. Each of Candidates, in order, that holds a certificate.
-//  3. "certs" under the working directory, if it holds one.
+//  3. Daemon only ([Locator.Resolve]): "certs" under the working directory,
+//     if it holds one.
 //
 // With no certificate anywhere, the daemon creates its pair in FirstRun, or
-// under the working directory when FirstRun is empty.
+// under the working directory when FirstRun is empty. A daemon owns its
+// working directory, so that is safe for it.
+//
+// The CLI ([Locator.Find]) never looks in the working directory. install-ca
+// runs as root and turns the file it finds into a trusted root CA, so a
+// "certs/server.crt" planted in whatever directory root happens to be in must
+// not be reachable. Find also refuses a certificate it merely discovered (via
+// EnvVar or Candidates) unless its directory passes [securedir.Verify]:
+// owned by root or the effective user, not a link, not writable by anyone
+// else, and the same for the parent. An operator who names a file with --cert
+// has chosen it and is not second-guessed.
 //
 // All the policy is input: foundation knows the mechanism and the file name
 // ([DefaultCertFileName]), not which environment variable, install
@@ -109,6 +122,9 @@ type NotFoundError struct {
 func (e *NotFoundError) Error() string {
 	var b strings.Builder
 	b.WriteString("no certificate found; looked at:")
+	if len(e.Tried) == 0 {
+		b.WriteString("\n  (no installed location is configured for this product)")
+	}
 	for _, p := range e.Tried {
 		b.WriteString("\n  " + p)
 	}
@@ -116,10 +132,43 @@ func (e *NotFoundError) Error() string {
 	return b.String()
 }
 
-// Resolve returns the certificate directory and file. It never fails: when
-// nothing exists, Found is false and Dir is where the daemon should create
-// the pair.
-func (l Locator) Resolve() Location {
+// UntrustedError reports a discovered certificate whose directory is not safe
+// to trust as a root CA (see [Locator]).
+type UntrustedError struct {
+	// Path is the certificate that was refused.
+	Path string
+	// Err is the reason, from [securedir.Verify].
+	Err error
+}
+
+func (e *UntrustedError) Error() string {
+	return fmt.Sprintf("refusing to trust %s: %v", e.Path, e.Err)
+}
+
+// Unwrap returns the reason.
+func (e *UntrustedError) Unwrap() error { return e.Err }
+
+// verifyDir checks that dir, its parent and its contents are private. Tests
+// replace it: whether a temp directory counts as trusted depends on the
+// runner's accounts.
+var verifyDir = func(dir string) error {
+	opts := securedir.Options{Files: []string{DefaultCertFileName}}
+	// Canonical resolves links that root owns (macOS /var) and refuses one an
+	// unprivileged user planted; Verify itself refuses every link.
+	canonical, err := securedir.Canonical(dir, opts)
+	if err != nil {
+		return err
+	}
+	return securedir.Verify(canonical, opts)
+}
+
+// Resolve returns the certificate directory and file for the daemon. It never
+// fails: when nothing exists, Found is false and Dir is where the daemon
+// should create the pair. It may fall back to the working directory; use
+// [Locator.Find] for anything that trusts the certificate.
+func (l Locator) Resolve() Location { return l.resolve(true) }
+
+func (l Locator) resolve(allowWorkingDir bool) Location {
 	getenv := l.Getenv
 	if getenv == nil {
 		getenv = os.Getenv
@@ -146,6 +195,12 @@ func (l Locator) Resolve() Location {
 			return loc
 		}
 	}
+	if !allowWorkingDir {
+		if l.FirstRun != "" {
+			loc.check(l.FirstRun, SourceFirstRun)
+		}
+		return loc
+	}
 	if loc.check(certsDirName, SourceWorkingDir) {
 		return loc
 	}
@@ -160,17 +215,24 @@ func (l Locator) Resolve() Location {
 	return loc
 }
 
-// Find returns the certificate to act on, or an error naming every path
-// tried. The CLI calls it; the daemon calls [Locator.Resolve].
+// Find returns the certificate to trust, or an error naming every path tried.
+// The CLI calls it; the daemon calls [Locator.Resolve]. Unlike Resolve it
+// never uses the working directory, and it refuses a discovered certificate
+// whose directory is not private (an [*UntrustedError]).
 func (l Locator) Find() (Location, error) {
-	loc := l.Resolve()
-	if loc.Found {
-		return loc, nil
+	loc := l.resolve(false)
+	if !loc.Found {
+		if loc.err != nil {
+			return loc, loc.err
+		}
+		return loc, &NotFoundError{Tried: loc.Tried}
 	}
-	if loc.err != nil {
-		return loc, loc.err
+	if loc.Source == SourceEnv || loc.Source == SourceInstalled || loc.Source == SourceFirstRun {
+		if err := verifyDir(loc.Dir); err != nil {
+			return loc, &UntrustedError{Path: loc.CertPath, Err: err}
+		}
 	}
-	return loc, &NotFoundError{Tried: loc.Tried}
+	return loc, nil
 }
 
 func explicitFile(file string) Location {

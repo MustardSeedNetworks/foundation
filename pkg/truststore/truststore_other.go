@@ -6,10 +6,10 @@ package truststore
 
 import "context"
 
-func installPlatform(_ context.Context, _, _ string) (Result, error) {
+func installPlatform(_ context.Context, _ string, _ certData) (Result, error) {
 	return Result{}, ErrUnsupportedPlatform
 }
 
-func uninstallPlatform(_ context.Context, _, _ string) (Result, error) {
+func uninstallPlatform(_ context.Context, _ string, _ certData) (Result, error) {
 	return Result{}, ErrUnsupportedPlatform
 }

@@ -47,6 +47,7 @@
 package truststore
 
 import (
+	"bytes"
 	"context"
 	"crypto/x509"
 	"encoding/pem"
@@ -80,14 +81,33 @@ var ErrInvalidCertificate = errors.New("file is not a valid PEM-encoded X.509 ce
 // a file name.
 var ErrInvalidName = errors.New("product name must be a plain file-name component")
 
-// ValidateCertFile reads the file at path and confirms it contains at least
-// one CERTIFICATE PEM block that crypto/x509 can parse. It returns the parsed
-// leaf certificate (the first block) so callers can derive a fingerprint or
-// display Subject and SAN information.
+// certData is a certificate read and parsed exactly once. The parsed form is
+// what gets fingerprinted and shown to the operator; pem is the canonical
+// encoding of that same DER, and is the only thing any platform backend
+// installs. Fingerprinting one parse while installing the raw file would let a
+// file that two parsers read differently (extra blocks, trailing data)
+// install something other than what was shown.
+type certData struct {
+	cert *x509.Certificate
+	pem  []byte
+}
+
+// ValidateCertFile reads the file at path and confirms it holds exactly one
+// CERTIFICATE PEM block, with nothing after it but whitespace, that
+// crypto/x509 can parse. It returns the parsed certificate so callers can
+// derive a fingerprint or display Subject and SAN information.
 func ValidateCertFile(path string) (*x509.Certificate, error) {
-	data, err := readCertFile(path)
+	cd, err := loadCert(path)
 	if err != nil {
 		return nil, err
+	}
+	return cd.cert, nil
+}
+
+func loadCert(path string) (certData, error) {
+	data, err := readCertFile(path)
+	if err != nil {
+		return certData{}, err
 	}
 	return parseCert(data)
 }
@@ -115,16 +135,24 @@ func readCertFile(path string) ([]byte, error) {
 	return data, nil
 }
 
-func parseCert(data []byte) (*x509.Certificate, error) {
-	block, _ := pem.Decode(data)
+// parseCert accepts exactly one CERTIFICATE block and nothing but whitespace
+// after it.
+func parseCert(data []byte) (certData, error) {
+	block, rest := pem.Decode(data)
 	if block == nil || block.Type != "CERTIFICATE" {
-		return nil, ErrInvalidCertificate
+		return certData{}, ErrInvalidCertificate
+	}
+	if len(bytes.TrimSpace(rest)) != 0 {
+		return certData{}, fmt.Errorf("%w: more than one PEM block, or data after the certificate", ErrInvalidCertificate)
 	}
 	cert, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrInvalidCertificate, err)
+		return certData{}, fmt.Errorf("%w: %w", ErrInvalidCertificate, err)
 	}
-	return cert, nil
+	return certData{
+		cert: cert,
+		pem:  pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw}),
+	}, nil
 }
 
 // Install adds the certificate at certPath to the host's root trust store.
@@ -133,36 +161,30 @@ func parseCert(data []byte) (*x509.Certificate, error) {
 // (or an elevated shell on Windows) rather than re-implementing privilege
 // escalation here.
 func Install(ctx context.Context, name, certPath string) (Result, error) {
-	abs, err := prepare(name, certPath)
+	cd, err := prepare(name, certPath)
 	if err != nil {
 		return Result{}, err
 	}
-	return installPlatform(ctx, name, abs)
+	return installPlatform(ctx, name, cd)
 }
 
 // Uninstall removes the certificate at certPath from the host's root trust
-// store. Cert identity is platform-specific: macOS keys on cert data, Linux
-// on the anchor file name derived from name, Windows on the serial number.
+// store. Cert identity is exact on every platform: macOS and Windows match the
+// SHA-1 hash of the certificate, Linux the anchor file named from name, and
+// only when it holds the same certificate.
 func Uninstall(ctx context.Context, name, certPath string) (Result, error) {
-	abs, err := prepare(name, certPath)
+	cd, err := prepare(name, certPath)
 	if err != nil {
 		return Result{}, err
 	}
-	return uninstallPlatform(ctx, name, abs)
+	return uninstallPlatform(ctx, name, cd)
 }
 
-func prepare(name, certPath string) (string, error) {
+func prepare(name, certPath string) (certData, error) {
 	if err := checkName(name); err != nil {
-		return "", err
+		return certData{}, err
 	}
-	if _, err := ValidateCertFile(certPath); err != nil {
-		return "", err
-	}
-	abs, err := filepath.Abs(certPath)
-	if err != nil {
-		return "", fmt.Errorf("resolve cert path: %w", err)
-	}
-	return abs, nil
+	return loadCert(certPath)
 }
 
 func checkName(name string) error {

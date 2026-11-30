@@ -8,8 +8,11 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"io/fs"
@@ -17,6 +20,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -62,20 +66,34 @@ func writeServerCert(t *testing.T, dir string, notAfter time.Time) *x509.Certifi
 	return cert
 }
 
+// newCertData builds a real, parsed certificate.
+func newCertData(t *testing.T) certData {
+	t.Helper()
+	dir := t.TempDir()
+	writeServerCert(t, dir, fixedNow.Add(time.Hour))
+	cd, err := loadCert(filepath.Join(dir, "server.crt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cd
+}
+
 type fakeBackend struct {
 	installed   []string
 	uninstalled []string
+	pem         []byte
 	err         error
 }
 
 func (f *fakeBackend) backend() backend {
 	return backend{
-		install: func(_ context.Context, name, path string) (Result, error) {
-			f.installed = append(f.installed, name+" "+path)
+		install: func(_ context.Context, name string, cd certData) (Result, error) {
+			f.installed = append(f.installed, name+" "+Fingerprint(cd.cert))
+			f.pem = cd.pem
 			return Result{Stores: []string{"Fake store"}}, f.err
 		},
-		uninstall: func(_ context.Context, name, path string) (Result, error) {
-			f.uninstalled = append(f.uninstalled, name+" "+path)
+		uninstall: func(_ context.Context, name string, cd certData) (Result, error) {
+			f.uninstalled = append(f.uninstalled, name+" "+Fingerprint(cd.cert))
 			return Result{Stores: []string{"Fake store"}}, f.err
 		},
 	}
@@ -101,8 +119,13 @@ func TestInstallCA_Summary(t *testing.T) {
 		t.Fatalf("installCA: %v", err)
 	}
 	wantPath := filepath.Join(dir, "server.crt")
-	if len(fb.installed) != 1 || fb.installed[0] != "seed "+wantPath {
-		t.Fatalf("installed = %q, want one call for seed %s", fb.installed, wantPath)
+	if len(fb.installed) != 1 || fb.installed[0] != "seed "+Fingerprint(cert) {
+		t.Fatalf("installed = %q, want one call for the certificate that was fingerprinted", fb.installed)
+	}
+	// The backend receives the canonical encoding of the parsed certificate,
+	// not the file's bytes.
+	if want := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw}); !bytes.Equal(fb.pem, want) {
+		t.Errorf("backend received %q, want canonical PEM of the fingerprinted DER", fb.pem)
 	}
 	for _, want := range []string{
 		wantPath,
@@ -287,5 +310,184 @@ func TestElevationHint(t *testing.T) {
 	}
 	if got := elevationHint("windows", "seed"); !strings.Contains(got, "elevated prompt") || strings.Contains(got, "sudo") {
 		t.Errorf("windows hint = %q", got)
+	}
+}
+
+// Extra blocks and trailing data are how a file can parse one way for the
+// fingerprint and another for the installer; both are refused outright.
+func TestInstallCA_RejectsAmbiguousFiles(t *testing.T) {
+	t.Parallel()
+	good := t.TempDir()
+	writeServerCert(t, good, fixedNow.Add(time.Hour))
+	goodPEM, err := os.ReadFile(filepath.Join(good, "server.crt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := t.TempDir()
+	writeServerCert(t, other, fixedNow.Add(time.Hour))
+	otherPEM, err := os.ReadFile(filepath.Join(other, "server.crt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name    string
+		content []byte
+		ok      bool
+	}{
+		{"one block", goodPEM, true},
+		{"trailing whitespace", append(append([]byte{}, goodPEM...), "\n \t\n"...), true},
+		{"two certificates", append(append([]byte{}, goodPEM...), otherPEM...), false},
+		{"certificate then a key block", append(append([]byte{}, goodPEM...), "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"...), false},
+		{"trailing text", append(append([]byte{}, goodPEM...), "junk"...), false},
+		{"leading block of another type", append([]byte("-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"), goodPEM...), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "server.crt"), tt.content, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			fb := &fakeBackend{}
+			err := installCA(t.Context(), &bytes.Buffer{}, opts(dir), fb.backend(), func() time.Time { return fixedNow })
+			if tt.ok {
+				if err != nil {
+					t.Fatalf("installCA: %v", err)
+				}
+				return
+			}
+			if !errors.Is(err, ErrInvalidCertificate) || len(fb.installed) != 0 {
+				t.Errorf("error = %v, backend calls = %d; want ErrInvalidCertificate and no install", err, len(fb.installed))
+			}
+		})
+	}
+}
+
+// install-ca runs as root. A certificate planted in the directory it is run
+// from must never be trusted, even though the daemon would use it.
+func TestInstallCA_NeverTrustsWorkingDirectory(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	writeServerCert(t, filepath.Join(root, "certs"), fixedNow.Add(time.Hour))
+	fb := &fakeBackend{}
+	o := opts("")
+	err := installCA(t.Context(), &bytes.Buffer{}, o, fb.backend(), func() time.Time { return fixedNow })
+	if err == nil || len(fb.installed) != 0 {
+		t.Fatalf("err = %v, backend calls = %d; want a refusal and no install", err, len(fb.installed))
+	}
+	for _, want := range []string{"no certificate found", "--cert", "never searched"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error missing %q:\n%s", want, err)
+		}
+	}
+}
+
+func TestInstallCA_RefusesUntrustedInstalledDirectory(t *testing.T) {
+	if filepath.Separator == '\\' {
+		t.Skip("unix permission bits; Windows ACL checks are covered in pkg/securedir")
+	}
+	base := t.TempDir()
+	dir := filepath.Join(base, "certs")
+	writeServerCert(t, dir, fixedNow.Add(time.Hour))
+	parent, err := os.OpenRoot(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = parent.Close() }()
+	if chmodErr := parent.Chmod("certs", 0o777); chmodErr != nil {
+		t.Fatal(chmodErr)
+	}
+
+	o := opts("")
+	o.Locator.Candidates = []string{dir}
+	fb := &fakeBackend{}
+	err = installCA(t.Context(), &bytes.Buffer{}, o, fb.backend(), func() time.Time { return fixedNow })
+	if err == nil || len(fb.installed) != 0 {
+		t.Fatalf("err = %v, backend calls = %d; want a refusal", err, len(fb.installed))
+	}
+	for _, want := range []string{"refusing to trust", filepath.Join(dir, "server.crt"), "not private", "Next:", "--cert"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error missing %q:\n%s", want, err)
+		}
+	}
+}
+
+func TestSecurityDeleteArgs(t *testing.T) {
+	t.Parallel()
+	cert := writeServerCert(t, t.TempDir(), fixedNow.Add(time.Hour))
+	sum := sha256.Sum256(cert.Raw)
+	want := []string{"delete-certificate", "-Z", strings.ToUpper(hex.EncodeToString(sum[:])), "-t", "/Library/Keychains/System.keychain"}
+	if got := securityDeleteArgs(cert); !slices.Equal(got, want) {
+		t.Errorf("securityDeleteArgs = %q, want %q", got, want)
+	}
+	for _, a := range securityDeleteArgs(cert) {
+		if a == "-c" || a == cert.Subject.CommonName {
+			t.Errorf("argv selects by name: %q", a)
+		}
+	}
+}
+
+// Two certificates can share a serial number; the removal must be keyed on the
+// whole DER, so a different certificate with the same serial is never matched.
+func TestPowershellRemoveCmd(t *testing.T) {
+	t.Parallel()
+	a := writeServerCert(t, t.TempDir(), fixedNow.Add(time.Hour))
+	b := writeServerCert(t, t.TempDir(), fixedNow.Add(time.Hour))
+	if a.SerialNumber.Cmp(b.SerialNumber) != 0 || bytes.Equal(a.Raw, b.Raw) {
+		t.Fatal("fixture must be two different certificates with the same serial")
+	}
+
+	argsA, envA := powershellRemoveCmd(a)
+	argsB, envB := powershellRemoveCmd(b)
+	wantArgs := []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", removeScript}
+	if !slices.Equal(argsA, wantArgs) || !slices.Equal(argsB, wantArgs) {
+		t.Errorf("argv must be the constant script for every certificate: %q", argsA)
+	}
+	if slices.Equal(envA, envB) {
+		t.Error("two different certificates produced the same match key")
+	}
+	if want := []string{"TRUSTSTORE_DER_B64=" + base64.StdEncoding.EncodeToString(a.Raw)}; !slices.Equal(envA, want) {
+		t.Errorf("env = %q, want %q", envA, want)
+	}
+	for _, banned := range []string{"SerialNumber", "Subject", "Thumbprint", "-ceq $want"} {
+		if banned == "-ceq $want" {
+			if !strings.Contains(removeScript, banned) {
+				t.Errorf("script must compare raw bytes case-sensitively (%s)", banned)
+			}
+			continue
+		}
+		if strings.Contains(removeScript, banned) {
+			t.Errorf("script matches on %s", banned)
+		}
+	}
+	if strings.Contains(strings.Join(argsA, " "), base64.StdEncoding.EncodeToString(a.Raw)) {
+		t.Error("certificate bytes were interpolated into the script")
+	}
+}
+
+func TestParseRemoved(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		out     string
+		want    int
+		wantErr bool
+	}{
+		{"one", "removed=1\r\n", 1, false},
+		{"none", "noise\nremoved=0\n", 0, false},
+		{"more than one", "removed=2\n", 0, true},
+		{"negative", "removed=-1", 0, true},
+		{"garbage count", "removed=x", 0, true},
+		{"no marker", "Access denied", 0, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := parseRemoved([]byte(tt.out))
+			if (err != nil) != tt.wantErr || got != tt.want {
+				t.Errorf("parseRemoved(%q) = %d, %v; want %d, err=%v", tt.out, got, err, tt.want, tt.wantErr)
+			}
+		})
 	}
 }
