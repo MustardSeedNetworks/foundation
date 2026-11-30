@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.28.0...v0.28.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **truststore:** never trust from cwd, install parsed bytes, exact uninstall ([#298](https://github.com/MustardSeedNetworks/foundation/issues/298)) ([b9ec656](https://github.com/MustardSeedNetworks/foundation/commit/b9ec6562518649867d1d0d320724505062a46e17)), closes [#297](https://github.com/MustardSeedNetworks/foundation/issues/297)
+
 ## [0.28.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.27.2...v0.28.0) (2026-11-30)
 
 
