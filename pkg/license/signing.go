@@ -6,7 +6,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -42,13 +42,6 @@ const (
 //
 // Pre-launch signing key — rotate via keygen before GA.
 const licensePublicKeyB64 = "O+o8n4qHHp/X//JrRXSdgGSWa2Fqz79OtgUkcylNxZg="
-
-var (
-	errBadToken     = errors.New("malformed license token")
-	errBadScheme    = errors.New("unrecognized license token scheme")
-	errBadSignature = errors.New("license signature verification failed")
-	errBadPayload   = errors.New("license payload is not valid")
-)
 
 // Payload is the signed content of a license token. The JSON field names are
 // the cross-product wire contract: every MSN product and the keygen tool must
@@ -108,34 +101,37 @@ func (v *Verifier) parseAndVerify(token string) (*Payload, error) {
 	token = strings.TrimSpace(token)
 	parts := strings.Split(token, tokenSeparator)
 	if len(parts) != tokenParts {
-		return nil, errBadToken
+		return nil, rejectMalformed(errMalformed)
 	}
 	if parts[0] != tokenScheme {
-		return nil, errBadScheme
+		return nil, rejectMalformed(errBadScheme)
 	}
 
 	payloadBytes, err := base64.RawURLEncoding.DecodeString(parts[1])
 	if err != nil {
-		return nil, errBadToken
+		return nil, rejectMalformed(errMalformed)
 	}
 	sig, err := base64.RawURLEncoding.DecodeString(parts[2])
 	if err != nil {
-		return nil, errBadToken
+		return nil, rejectMalformed(errMalformed)
 	}
 	if len(sig) != ed25519.SignatureSize {
-		return nil, errBadSignature
+		return nil, rejectMalformed(errBadSignature)
 	}
 
 	if !ed25519.Verify(v.pub, payloadBytes, sig) {
-		return nil, errBadSignature
+		return nil, rejectBadSignature()
 	}
 
 	p := &Payload{}
 	if unmarshalErr := json.Unmarshal(payloadBytes, p); unmarshalErr != nil {
-		return nil, errBadPayload
+		return nil, reject(ReasonUnsupportedVersion,
+			"The license key is signed but its contents cannot be read by this version.", errBadPayload)
 	}
 	if p.Version != payloadVersion {
-		return nil, errBadPayload
+		return nil, reject(ReasonUnsupportedVersion,
+			fmt.Sprintf("The license key uses format version %d, which this version does not read.", p.Version),
+			errBadPayload)
 	}
 	return p, nil
 }

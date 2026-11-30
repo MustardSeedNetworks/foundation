@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: BUSL-1.1
+
+package apierr_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+)
+
+func TestCodeMapping(t *testing.T) {
+	tests := []struct {
+		code    apierr.Code
+		status  int
+		connect uint32
+	}{
+		{apierr.InvalidInput, 400, 3},
+		{apierr.ConfigInvalid, 400, 3},
+		{apierr.Unauthenticated, 401, 16},
+		{apierr.PermissionDenied, 403, 7},
+		{apierr.InterfaceNotApproved, 403, 7},
+		{apierr.NotFound, 404, 5},
+		{apierr.InterfaceNotFound, 404, 5},
+		{apierr.Conflict, 409, 6},
+		{apierr.SessionConflict, 409, 6},
+		{apierr.AddressConflict, 409, 6},
+		{apierr.Precondition, 422, 9},
+		{apierr.InterfaceDown, 422, 9},
+		{apierr.RateLimited, 429, 8},
+		{apierr.Internal, 500, 13},
+		{apierr.Unreachable, 502, 14},
+		{apierr.Unavailable, 503, 14},
+		{apierr.Code("made_up"), 500, 13},
+	}
+	for _, tc := range tests {
+		t.Run(string(tc.code), func(t *testing.T) {
+			if got := tc.code.HTTPStatus(); got != tc.status {
+				t.Errorf("HTTPStatus = %d, want %d", got, tc.status)
+			}
+			if got := tc.code.ConnectCode(); got != tc.connect {
+				t.Errorf("ConnectCode = %d, want %d", got, tc.connect)
+			}
+			if tc.code.Valid() != (tc.code != "made_up") {
+				t.Errorf("Valid = %v", tc.code.Valid())
+			}
+		})
+	}
+}
+
+// Only a true internal fault is a 500; everything an operator can fix is not.
+func TestOnlyInternalIs500(t *testing.T) {
+	for _, c := range []apierr.Code{
+		apierr.InvalidInput, apierr.ConfigInvalid, apierr.Unauthenticated, apierr.PermissionDenied,
+		apierr.InterfaceNotApproved, apierr.NotFound, apierr.InterfaceNotFound, apierr.Conflict,
+		apierr.SessionConflict, apierr.AddressConflict, apierr.Precondition, apierr.InterfaceDown,
+		apierr.RateLimited, apierr.Unreachable, apierr.Unavailable,
+	} {
+		if c.HTTPStatus() == http.StatusInternalServerError {
+			t.Errorf("%s maps to 500", c)
+		}
+	}
+}
+
+func TestErrorText(t *testing.T) {
+	cause := errors.New("open /x: permission denied")
+	e := apierr.Wrap(cause, apierr.PermissionDenied, "Cannot read /x.", "Run `chmod 600 /x`.")
+	if got, want := e.Error(), "Cannot read /x.\nNext step: Run `chmod 600 /x`."; got != want {
+		t.Errorf("Error() = %q, want %q", got, want)
+	}
+	if !errors.Is(e, cause) {
+		t.Error("cause not reachable through Unwrap")
+	}
+	if apierr.New(apierr.NotFound, "Gone.", "").Error() != "Gone." {
+		t.Error("hintless Error() should be the message alone")
+	}
+	wrapped := errors.Join(errors.New("outer"), e)
+	if got, ok := apierr.As(wrapped); !ok || got != e {
+		t.Error("As did not find the *Error in the chain")
+	}
+	if f := e.WithField("path"); f.Field != "path" || e.Field != "" {
+		t.Error("WithField must copy")
+	}
+	if !errors.Is(apierr.New(apierr.Internal, "m", "h").WithCause(cause), cause) {
+		t.Error("WithCause lost the cause")
+	}
+}
+
+type logged struct {
+	buf bytes.Buffer
+}
+
+func (l *logged) logger() *slog.Logger {
+	return slog.New(slog.NewJSONHandler(&l.buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+}
+
+func (l *logged) line(t *testing.T) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal(l.buf.Bytes(), &m); err != nil {
+		t.Fatalf("log is not one JSON line: %q", l.buf.String())
+	}
+	return m
+}
+
+func decode(t *testing.T, rec *httptest.ResponseRecorder) apierr.Body {
+	t.Helper()
+	var b apierr.Body
+	if err := json.Unmarshal(rec.Body.Bytes(), &b); err != nil {
+		t.Fatalf("body is not JSON: %q", rec.Body.String())
+	}
+	return b
+}
+
+func TestWrite(t *testing.T) {
+	tests := []struct {
+		name       string
+		err        error
+		status     int
+		code       apierr.Code
+		message    string
+		hint       string
+		level      string
+		logsCause  string
+		retryAfter string
+	}{
+		{
+			name:      "operator error is a 4xx with its own text and a warn line holding the cause",
+			err:       apierr.Wrap(errors.New("lookup feth0: no such network interface"), apierr.InterfaceNotFound, "Interface feth0 does not exist.", "List interfaces with `ip -br link`.").WithField("interface"),
+			status:    404,
+			code:      apierr.InterfaceNotFound,
+			message:   "Interface feth0 does not exist.",
+			hint:      "List interfaces with `ip -br link`.",
+			level:     "WARN",
+			logsCause: "no such network interface",
+		},
+		{
+			name:      "a plain error is an internal fault: generic text out, full cause in the log",
+			err:       errors.New("pq: relation \"secrets\" does not exist at /var/lib/x"),
+			status:    500,
+			code:      apierr.Internal,
+			message:   "The action failed on an internal fault.",
+			level:     "ERROR",
+			logsCause: "relation",
+		},
+		{
+			name:       "rate limit carries Retry-After rounded up",
+			err:        apierr.New(apierr.RateLimited, "Too many sign-in attempts.", "Wait, then retry.").WithRetryAfter(1500 * time.Millisecond),
+			status:     429,
+			code:       apierr.RateLimited,
+			message:    "Too many sign-in attempts.",
+			hint:       "Wait, then retry.",
+			level:      "WARN",
+			retryAfter: "2",
+		},
+		{
+			name:    "a code outside the set is treated as internal",
+			err:     apierr.New(apierr.Code("oops"), "leaky text", ""),
+			status:  500,
+			code:    apierr.Internal,
+			message: "The action failed on an internal fault.",
+			level:   "ERROR",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var l logged
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/x", nil)
+			apierr.Write(rec, req, l.logger(), tc.err)
+
+			if rec.Code != tc.status {
+				t.Errorf("status = %d, want %d", rec.Code, tc.status)
+			}
+			b := decode(t, rec)
+			if b.Code != tc.code || b.Message != tc.message {
+				t.Errorf("body = %+v", b)
+			}
+			if tc.hint != "" && b.Hint != tc.hint {
+				t.Errorf("hint = %q, want %q", b.Hint, tc.hint)
+			}
+			if tc.code == apierr.Internal && !strings.Contains(b.Hint, b.RequestID) {
+				t.Errorf("internal hint must quote the request id: %q", b.Hint)
+			}
+			if b.RequestID == "" || rec.Header().Get("X-Request-ID") != b.RequestID {
+				t.Errorf("request id body %q header %q", b.RequestID, rec.Header().Get("X-Request-ID"))
+			}
+			if got := rec.Header().Get("Retry-After"); got != tc.retryAfter {
+				t.Errorf("Retry-After = %q, want %q", got, tc.retryAfter)
+			}
+			if strings.Contains(rec.Body.String(), "relation") || strings.Contains(rec.Body.String(), "leaky") {
+				t.Errorf("internal detail leaked to the client: %s", rec.Body.String())
+			}
+
+			line := l.line(t)
+			if line["level"] != tc.level {
+				t.Errorf("log level = %v, want %s", line["level"], tc.level)
+			}
+			if line["request_id"] != b.RequestID {
+				t.Errorf("log request_id = %v, want %s", line["request_id"], b.RequestID)
+			}
+			if tc.logsCause != "" && !strings.Contains(l.buf.String(), tc.logsCause) {
+				t.Errorf("cause %q not logged: %s", tc.logsCause, l.buf.String())
+			}
+		})
+	}
+}
+
+func TestErrorFunc(t *testing.T) {
+	tests := []struct {
+		status int
+		code   apierr.Code
+	}{
+		{http.StatusForbidden, apierr.PermissionDenied},
+		{http.StatusMethodNotAllowed, apierr.InvalidInput},
+		{http.StatusUnauthorized, apierr.Unauthenticated},
+		{http.StatusTooManyRequests, apierr.RateLimited},
+		{http.StatusInternalServerError, apierr.Internal},
+		{http.StatusServiceUnavailable, apierr.Unavailable},
+		{http.StatusGatewayTimeout, apierr.Unreachable},
+		{http.StatusTeapot, apierr.InvalidInput},
+	}
+	for _, tc := range tests {
+		t.Run(http.StatusText(tc.status), func(t *testing.T) {
+			var l logged
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
+			apierr.ErrorFunc(l.logger())(rec, req, tc.status, "csrf_invalid", "The request was refused.")
+			if rec.Code != tc.code.HTTPStatus() {
+				t.Errorf("status = %d, want %d", rec.Code, tc.code.HTTPStatus())
+			}
+			if b := decode(t, rec); b.Code != tc.code {
+				t.Errorf("code = %s, want %s", b.Code, tc.code)
+			}
+			if !strings.Contains(l.buf.String(), "csrf_invalid") {
+				t.Errorf("middleware code not logged: %s", l.buf.String())
+			}
+		})
+	}
+}
+
+func TestConnectMeta(t *testing.T) {
+	e := apierr.New(apierr.Unavailable, "Busy.", "Retry in a moment; 100% safe & \"quoted\"\nline").
+		WithField("survey_id").WithRetryAfter(30 * time.Second)
+	raw := e.ConnectMeta("REQ1")
+	if strings.ContainsAny(raw, "\n\r\" ") {
+		t.Fatalf("header value not encoded: %q", raw)
+	}
+	plain, err := url.PathUnescape(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal([]byte(plain), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{
+		"code": "unavailable", "hint": e.Hint, "field": "survey_id", "requestId": "REQ1", "retryAfter": float64(30),
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %v, want %v", k, got[k], v)
+		}
+	}
+	if _, ok := got["message"]; ok {
+		t.Error("message belongs in the Connect error, not the metadata")
+	}
+}

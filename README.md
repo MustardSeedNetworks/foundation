@@ -27,6 +27,7 @@ Seed and Stem consume `pkg/license`; NIAC has no runtime tier and uses
 | `github.com/MustardSeedNetworks/foundation/pkg/session` | Session for single-account products: 15-minute access JWT plus a rotating refresh token in HttpOnly/Secure/SameSite=Strict cookies, an in-memory live-session list so logout, refresh-token reuse and a changed account epoch end a session at once, and CSRF keyed on `sha256(access token)` through `pkg/csrf`. |
 | `github.com/MustardSeedNetworks/foundation/pkg/totp` | RFC 6238 TOTP for the one account: enrolment with an `otpauth://` QR payload that stores the secret in `pkg/credstore` only after a valid code, verification with last-used-step replay protection, and disable. |
 | `github.com/MustardSeedNetworks/foundation/pkg/authlog` | The one `event=auth.forbidden` log record with a closed reason vocabulary (`credentials`, `role`, `scope`, `locked`, `host`), so a single SIEM rule fits every product. |
+| `github.com/MustardSeedNetworks/foundation/pkg/apierr` | The one error shape for a failed action: a closed code set (niac's interface and session codes included), `{code, message, hint, field, requestId, retryAfter}`, `Write` that logs the cause with the request ID at the write site and maps code to status (only `internal` is a 500), `ErrorFunc` for the registrar and CSRF envelope, and Connect mapping for trellis. Its `classify` subpackage turns errno and OS failures into the right code with a platform-specific next step. See [ADR 0006](docs/adr/0006-actionable-errors.md). |
 
 ## The product-policy pattern (license)
 
