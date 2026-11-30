@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: BUSL-1.1
+
+package httpserver
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// certsDirName is the directory a product keeps its self-signed pair in when
+// nothing says otherwise, relative to the working directory.
+const certsDirName = "certs"
+
+// Source names which rule of a [Locator] chose a [Location].
+type Source string
+
+// The rules, in precedence order. [SourceFirstRun] is the fallback when no
+// certificate exists anywhere.
+const (
+	SourceCertFlag   Source = "the --cert flag"
+	SourceDirFlag    Source = "the certificate directory flag"
+	SourceEnv        Source = "the environment"
+	SourceInstalled  Source = "the installed service"
+	SourceWorkingDir Source = "the working directory"
+	SourceFirstRun   Source = "the first-run default"
+)
+
+// Locator decides where a product's certificate lives. The daemon calls
+// [Locator.Resolve] to choose its certificate directory and the CLI's
+// install-ca calls [Locator.Find] for the file to trust; both read the same
+// Locator, so they cannot name different files.
+//
+// Precedence, first match wins:
+//
+//  1. CertFile, then Dir, then the directory named by EnvVar. An explicit
+//     choice is authoritative: if its certificate is missing the result says
+//     so rather than quietly using another copy.
+//  2. Each of Candidates, in order, that holds a certificate.
+//  3. "certs" under the working directory, if it holds one.
+//
+// With no certificate anywhere, the daemon creates its pair in FirstRun, or
+// under the working directory when FirstRun is empty.
+//
+// All the policy is input: foundation knows the mechanism and the file name
+// ([DefaultCertFileName]), not which environment variable, install
+// directories or default a given product uses.
+type Locator struct {
+	// CertFile is an explicit certificate file (install-ca --cert). The
+	// daemon leaves it empty.
+	CertFile string
+
+	// Dir is an explicit certificate directory (the daemon's --cert-dir).
+	Dir string
+
+	// EnvVar names the environment variable that holds a certificate
+	// directory. Empty means the product has none.
+	EnvVar string
+
+	// Candidates are the product's installed-service certificate
+	// directories, most specific first. [ServiceCertDirs] builds the
+	// per-OS convention; a product with a different layout lists its own.
+	Candidates []string
+
+	// FirstRun is where the daemon generates its pair when no certificate
+	// exists. Empty means "certs" under the working directory. A product
+	// whose service has no useful working directory (a Windows service starts
+	// in System32) names its service directory here.
+	FirstRun string
+
+	// Getenv reads the environment; nil means [os.Getenv]. Tests set it.
+	Getenv func(string) string
+}
+
+// Location is where a [Locator] found, or would create, the certificate.
+type Location struct {
+	// Dir is the certificate directory, absolute. The daemon passes it as
+	// [Config.CertDir].
+	Dir string
+
+	// CertPath is the certificate file, absolute.
+	CertPath string
+
+	// Found reports whether CertPath exists. False is normal on the
+	// daemon's first run, which creates the pair in Dir.
+	Found bool
+
+	// Source is the rule that chose Dir.
+	Source Source
+
+	// Tried lists every certificate path examined, in order.
+	Tried []string
+
+	// err is the first stat failure other than "does not exist", such as a
+	// permission error on a parent directory.
+	err error
+}
+
+// NotFoundError reports that no certificate exists at any location a
+// [Locator] checks.
+type NotFoundError struct {
+	// Tried lists every certificate path examined, in order.
+	Tried []string
+}
+
+func (e *NotFoundError) Error() string {
+	var b strings.Builder
+	b.WriteString("no certificate found; looked at:")
+	for _, p := range e.Tried {
+		b.WriteString("\n  " + p)
+	}
+	b.WriteString("\nStart the service once so it generates one, or pass --cert with the file's path.")
+	return b.String()
+}
+
+// Resolve returns the certificate directory and file. It never fails: when
+// nothing exists, Found is false and Dir is where the daemon should create
+// the pair.
+func (l Locator) Resolve() Location {
+	getenv := l.Getenv
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+
+	if l.CertFile != "" {
+		return explicitFile(l.CertFile)
+	}
+	if l.Dir != "" {
+		return explicitDir(l.Dir, SourceDirFlag)
+	}
+	if l.EnvVar != "" {
+		if dir := getenv(l.EnvVar); dir != "" {
+			return explicitDir(dir, SourceEnv)
+		}
+	}
+
+	loc := Location{}
+	for _, dir := range l.Candidates {
+		if dir == "" {
+			continue
+		}
+		if loc.check(dir, SourceInstalled) {
+			return loc
+		}
+	}
+	if loc.check(certsDirName, SourceWorkingDir) {
+		return loc
+	}
+
+	fallback := l.FirstRun
+	source := SourceFirstRun
+	if fallback == "" {
+		fallback, source = certsDirName, SourceWorkingDir
+	}
+	dir := absPath(fallback)
+	loc.Dir, loc.CertPath, loc.Source = dir, filepath.Join(dir, DefaultCertFileName), source
+	return loc
+}
+
+// Find returns the certificate to act on, or an error naming every path
+// tried. The CLI calls it; the daemon calls [Locator.Resolve].
+func (l Locator) Find() (Location, error) {
+	loc := l.Resolve()
+	if loc.Found {
+		return loc, nil
+	}
+	if loc.err != nil {
+		return loc, loc.err
+	}
+	return loc, &NotFoundError{Tried: loc.Tried}
+}
+
+func explicitFile(file string) Location {
+	abs := absPath(file)
+	loc := Location{Source: SourceCertFlag, Dir: filepath.Dir(abs), Tried: []string{abs}}
+	loc.CertPath = abs
+	loc.Found, loc.err = statFile(abs)
+	return loc
+}
+
+func explicitDir(dir string, source Source) Location {
+	loc := Location{}
+	loc.check(dir, source)
+	return loc
+}
+
+// check records dir as a location and reports whether it holds a certificate.
+// It always leaves loc pointing at dir, so a caller that gives up on the
+// whole list is left with the last one examined; Resolve overwrites that with
+// the first-run default.
+func (loc *Location) check(dir string, source Source) bool {
+	abs := absPath(dir)
+	path := filepath.Join(abs, DefaultCertFileName)
+	loc.Dir, loc.CertPath, loc.Source = abs, path, source
+	loc.Tried = append(loc.Tried, path)
+	found, err := statFile(path)
+	if err != nil && loc.err == nil {
+		loc.err = err
+	}
+	loc.Found = found
+	return found
+}
+
+// statFile reports whether path is an existing regular file. A path that does
+// not exist is not an error; anything else (permission denied on a parent) is,
+// so the operator sees the real cause instead of "not found".
+func statFile(path string) (bool, error) {
+	info, err := os.Stat(path)
+	switch {
+	case err == nil:
+		return !info.IsDir(), nil
+	case errors.Is(err, fs.ErrNotExist):
+		return false, nil
+	default:
+		return false, fmt.Errorf("cannot read %s: %w", path, err)
+	}
+}
+
+// absPath makes p absolute against the working directory. If the working
+// directory is gone, the relative path is returned as it is and the stat
+// that follows reports the failure.
+func absPath(p string) string {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return filepath.Clean(p)
+	}
+	return abs
+}
