@@ -11,6 +11,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -70,11 +71,11 @@ func (e *Error) Unwrap() error { return e.Err }
 // backend is the part of install-ca that touches the host. Tests replace it:
 // on a CI runner (elevated on Windows) the real one would modify the machine.
 type backend struct {
-	install   func(ctx context.Context, name, certPath string) (Result, error)
-	uninstall func(ctx context.Context, name, certPath string) (Result, error)
+	install   func(ctx context.Context, name string, cd certData) (Result, error)
+	uninstall func(ctx context.Context, name string, cd certData) (Result, error)
 }
 
-var hostBackend = backend{install: Install, uninstall: Uninstall}
+var hostBackend = backend{install: installPlatform, uninstall: uninstallPlatform}
 
 // InstallCA locates the product's certificate, validates it, trusts it in the
 // OS root store and writes a summary of what it trusted to w: the path,
@@ -96,11 +97,11 @@ func UninstallCA(ctx context.Context, w io.Writer, opts CAOptions) error {
 // PrintFingerprint writes the certificate's SHA-256 fingerprint to w, and
 // nothing else, without changing the trust store.
 func PrintFingerprint(w io.Writer, opts CAOptions) error {
-	_, cert, err := load(opts)
+	_, cd, err := load(opts)
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintln(w, Fingerprint(cert))
+	_, err = fmt.Fprintln(w, Fingerprint(cd.cert))
 	return err
 }
 
@@ -120,10 +121,11 @@ func Fingerprint(cert *x509.Certificate) string {
 }
 
 func installCA(ctx context.Context, w io.Writer, opts CAOptions, b backend, now func() time.Time) error {
-	loc, cert, err := load(opts)
+	loc, cd, err := load(opts)
 	if err != nil {
 		return err
 	}
+	cert := cd.cert
 	if cert.NotAfter.Before(now()) {
 		return &Error{
 			What: fmt.Sprintf("the certificate at %s expired on %s", loc.CertPath, cert.NotAfter.UTC().Format(time.DateOnly)),
@@ -134,7 +136,7 @@ func installCA(ctx context.Context, w io.Writer, opts CAOptions, b backend, now 
 
 	ctx, cancel := context.WithTimeout(ctx, installTimeout)
 	defer cancel()
-	res, err := b.install(ctx, opts.Product, loc.CertPath)
+	res, err := b.install(ctx, opts.Product, cd)
 	if err != nil {
 		return failure(opts, "trusting the certificate failed", err)
 	}
@@ -147,13 +149,14 @@ func installCA(ctx context.Context, w io.Writer, opts CAOptions, b backend, now 
 }
 
 func uninstallCA(ctx context.Context, w io.Writer, opts CAOptions, b backend) error {
-	loc, cert, err := load(opts)
+	loc, cd, err := load(opts)
 	if err != nil {
 		return err
 	}
+	cert := cd.cert
 	ctx, cancel := context.WithTimeout(ctx, installTimeout)
 	defer cancel()
-	res, err := b.uninstall(ctx, opts.Product, loc.CertPath)
+	res, err := b.uninstall(ctx, opts.Product, cd)
 	if err != nil {
 		return failure(opts, "removing the certificate from the trust store failed", err)
 	}
@@ -162,25 +165,41 @@ func uninstallCA(ctx context.Context, w io.Writer, opts CAOptions, b backend) er
 	return nil
 }
 
-// load locates and validates the certificate.
-func load(opts CAOptions) (httpserver.Location, *x509.Certificate, error) {
+// load locates the certificate and reads it once. Everything after this
+// point (summary, fingerprint, install) uses the returned bytes, never the
+// path again.
+func load(opts CAOptions) (httpserver.Location, certData, error) {
+	if err := checkName(opts.Product); err != nil {
+		return httpserver.Location{}, certData{}, err
+	}
 	loc, err := opts.Locator.Find()
 	if err != nil {
-		return loc, nil, locateError(opts, err)
+		return loc, certData{}, locateError(opts, err)
 	}
-	cert, err := ValidateCertFile(loc.CertPath)
+	cd, err := loadCert(loc.CertPath)
 	if err != nil {
-		return loc, nil, &Error{
+		return loc, certData{}, &Error{
 			What: fmt.Sprintf("cannot use %s as a certificate", loc.CertPath),
 			Why:  err.Error(),
-			Next: "pass --cert with a PEM-encoded certificate file (the server.crt the service generated)",
+			Next: "pass --cert with a file that holds exactly one PEM-encoded certificate (the server.crt the service generated)",
 			Err:  err,
 		}
 	}
-	return loc, cert, nil
+	return loc, cd, nil
 }
 
 func locateError(opts CAOptions, err error) error {
+	var untrusted *httpserver.UntrustedError
+	if errors.As(err, &untrusted) {
+		return &Error{
+			What: fmt.Sprintf("refusing to trust %s", untrusted.Path),
+			Why: "install-ca makes this file a trusted root CA, and its directory is not private to root or you: " +
+				untrusted.Err.Error(),
+			Next: fmt.Sprintf("make %s and its parents owned by root and not writable by group or others, "+
+				"or inspect the file yourself and pass it with --cert", filepath.Dir(untrusted.Path)),
+			Err: err,
+		}
+	}
 	var notFound *httpserver.NotFoundError
 	if !errors.As(err, &notFound) {
 		return &Error{
@@ -191,12 +210,15 @@ func locateError(opts CAOptions, err error) error {
 		}
 	}
 	var tried strings.Builder
+	if len(notFound.Tried) == 0 {
+		tried.WriteString("\n  (no installed location is configured for this product)")
+	}
 	for _, p := range notFound.Tried {
 		tried.WriteString("\n  " + p)
 	}
 	return &Error{
 		What: "no certificate found; looked at:" + tried.String(),
-		Why:  fmt.Sprintf("%s has not generated one in any of those places", opts.Product),
+		Why:  fmt.Sprintf("%s has not generated one in any of those places (the working directory is never searched)", opts.Product),
 		Next: fmt.Sprintf("start %s once so it generates its certificate, or pass --cert with the file's path "+
 			"(sudo drops environment variables, so a certificate directory exported in your shell is not seen)", opts.StartHint),
 		Err: err,
