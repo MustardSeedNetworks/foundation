@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.3](https://github.com/MustardSeedNetworks/foundation/compare/v0.29.2...v0.29.3) (2026-12-02)
+
+
+### Miscellaneous
+
+* **deps:** update github actions ([#310](https://github.com/MustardSeedNetworks/foundation/issues/310)) ([49c7e17](https://github.com/MustardSeedNetworks/foundation/commit/49c7e17d54141f2688400a1378c0f97624e3a6ba))
+
 ## [0.29.2](https://github.com/MustardSeedNetworks/foundation/compare/v0.29.1...v0.29.2) (2026-11-30)
 
 
