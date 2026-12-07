@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.5](https://github.com/MustardSeedNetworks/foundation/compare/v0.29.4...v0.29.5) (2026-12-07)
+
+
+### Bug Fixes
+
+* **httpserver:** judge the certificate Locator trusts, not the key beside it ([#315](https://github.com/MustardSeedNetworks/foundation/issues/315)) ([8682336](https://github.com/MustardSeedNetworks/foundation/commit/86823362e758a8df2efed78a5e4f9627b2e7bde4))
+
 ## [0.29.4](https://github.com/MustardSeedNetworks/foundation/compare/v0.29.3...v0.29.4) (2026-12-07)
 
 
