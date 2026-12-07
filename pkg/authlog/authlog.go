@@ -10,8 +10,8 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"strings"
-	"unicode"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/logsafe"
 )
 
 // Reason says why a request was denied. The vocabulary is closed on purpose:
@@ -41,26 +41,12 @@ func Forbidden(ctx context.Context, logger *slog.Logger, r *http.Request, reason
 	attrs := []slog.Attr{
 		slog.String("event", "auth.forbidden"),
 		slog.String("reason", string(reason)),
-		slog.String("client_ip", clean(clientIP)),
-		slog.String("path", clean(r.URL.Path)),
-		slog.String("method", clean(r.Method)),
+		slog.String("client_ip", logsafe.String(clientIP)),
+		slog.String("path", logsafe.String(r.URL.Path)),
+		slog.String("method", logsafe.String(r.Method)),
 	}
 	if username != "" {
-		attrs = append(attrs, slog.String("username", clean(username)))
+		attrs = append(attrs, slog.String("username", logsafe.String(username)))
 	}
 	logger.LogAttrs(ctx, slog.LevelWarn, "Forbidden: request denied", attrs...)
-}
-
-// clean removes line breaks and other control characters from a value the
-// caller controls, so it cannot forge or split a record in a text sink. A JSON
-// handler escapes them anyway; the log is not always JSON.
-func clean(s string) string {
-	s = strings.ReplaceAll(s, "\n", "")
-	s = strings.ReplaceAll(s, "\r", "")
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return -1
-		}
-		return r
-	}, s)
 }
