@@ -42,6 +42,12 @@ type CAOptions struct {
 	// Port is the HTTPS port the daemon serves on; it appears in the
 	// verification command.
 	Port int
+
+	// Cert is how the product generates its certificate, the same
+	// httpserver.CertOptions its listener uses. install-ca trusts only exactly
+	// that certificate ([httpserver.CheckTrustAnchor]): its common name, this
+	// host's names, loopback, and the constrained CA shape.
+	Cert httpserver.CertOptions
 }
 
 // Error is a failure that says what happened, why, and what to do next.
@@ -134,14 +140,13 @@ func installCA(ctx context.Context, w io.Writer, opts CAOptions, b backend, now 
 		}
 	}
 
-	if cert.IsCA || cert.KeyUsage&x509.KeyUsageCertSign != 0 {
-		if err := httpserver.CheckSelfSignedShape(cert, ""); err != nil {
-			return &Error{
-				What: fmt.Sprintf("refusing to trust %s", loc.CertPath),
-				Why:  "it is a certificate authority not limited to its own names, so once trusted its key could vouch for other sites: " + err.Error(),
-				Next: fmt.Sprintf("restart %s so it replaces the certificate with a constrained one (foundation v0.29.2 or later), then run install-ca again", opts.StartHint),
-				Err:  err,
-			}
+	if err := httpserver.CheckTrustAnchor(cert, opts.Cert); err != nil {
+		return &Error{
+			What: fmt.Sprintf("refusing to trust %s", loc.CertPath),
+			Why: "install-ca trusts only the certificate " + opts.Product + " generates for this host, " +
+				"a CA limited to its own names, and this is not it: " + err.Error(),
+			Next: fmt.Sprintf("restart %s so it replaces the certificate (foundation v0.29.2 or later), then run install-ca again", opts.StartHint),
+			Err:  err,
 		}
 	}
 

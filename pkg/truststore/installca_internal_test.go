@@ -45,10 +45,11 @@ func writeServerCert(t *testing.T, dir string, notAfter time.Time) *x509.Certifi
 		DNSNames:              []string{"localhost", "seed.local"},
 		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1")},
 		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		BasicConstraintsValid: true,
 		IsCA:                  true,
-		// The shape httpserver generates (v0.29.2+): install-ca refuses a CA
-		// not limited to its own names.
+		// The shape httpserver generates (v0.29.2+): install-ca trusts
+		// nothing else.
 		MaxPathLenZero:              true,
 		PermittedDNSDomainsCritical: true,
 		PermittedDNSDomains:         []string{"localhost", "seed.local"},
@@ -114,6 +115,7 @@ func opts(dir string) CAOptions {
 		Locator:   httpserver.Locator{Dir: dir, Getenv: func(string) string { return "" }},
 		StartHint: "`seed web`",
 		Port:      8443,
+		Cert:      httpserver.CertOptions{CommonName: "The Seed Self-Signed", DNSNames: []string{"localhost", "seed.local"}},
 	}
 }
 
@@ -527,5 +529,31 @@ func TestInstallCARefusesAnUnconstrainedCA(t *testing.T) {
 	err = installCA(t.Context(), &bytes.Buffer{}, opts(dir), fb.backend(), func() time.Time { return fixedNow })
 	if !errors.Is(err, httpserver.ErrNotTrustable) || len(fb.installed) != 0 {
 		t.Fatalf("err = %v, installs = %d; want ErrNotTrustable and nothing trusted", err, len(fb.installed))
+	}
+}
+
+// install-ca trusts only the certificate the product generates for this host:
+// the same certificate under another product's options, or another host's
+// names, is refused and nothing reaches the trust store.
+func TestInstallCATrustsOnlyTheProductsCertificate(t *testing.T) {
+	t.Parallel()
+	tests := map[string]httpserver.CertOptions{
+		"another common name":  {CommonName: "stemd", DNSNames: []string{"localhost", "seed.local"}},
+		"another host's names": {CommonName: "The Seed Self-Signed", DNSNames: []string{"localhost", "other.local"}},
+		"no options":           {},
+	}
+	for name, cert := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			writeServerCert(t, dir, fixedNow.Add(time.Hour))
+			o := opts(dir)
+			o.Cert = cert
+			fb := &fakeBackend{}
+			err := installCA(t.Context(), &bytes.Buffer{}, o, fb.backend(), func() time.Time { return fixedNow })
+			if !errors.Is(err, httpserver.ErrNotTrustable) || len(fb.installed) != 0 {
+				t.Fatalf("err = %v, installs = %d; want ErrNotTrustable and nothing trusted", err, len(fb.installed))
+			}
+		})
 	}
 }

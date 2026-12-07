@@ -4,6 +4,7 @@ package httpserver
 
 import (
 	"crypto/x509"
+	"encoding/asn1"
 	"errors"
 	"fmt"
 	"slices"
@@ -11,16 +12,33 @@ import (
 )
 
 // ErrNotTrustable marks a certificate that is not safe to make a trusted root:
-// a CA whose key could vouch for names other than its own.
+// anything but exactly the CA [SelfSignedCertificate] generates.
 var ErrNotTrustable = errors.New("certificate is not safe to trust as a root")
 
-// CheckSelfSignedShape reports whether cert has the shape
-// [SelfSignedCertificate] generates, whatever host it was generated on: a CA
-// with critical name constraints and a zero path length, whose permitted DNS
-// names are exactly its own DNS SANs (non-empty), whose permitted IP ranges
-// are exactly the single-host loopback ranges, with no excluded subtrees and
-// no permitted email or URI names. commonName, when not empty, must be its
-// subject.
+// generatedExtensions are the only extensions [SelfSignedCertificate] writes:
+// key usage, extended key usage, basic constraints, subject alternative name,
+// name constraints, and the key identifiers crypto/x509 adds. Anything else
+// (a Netscape cert type, a policy, an unknown critical extension) is a
+// certificate this package did not make.
+var generatedExtensions = []asn1.ObjectIdentifier{
+	{2, 5, 29, 15}, // keyUsage
+	{2, 5, 29, 37}, // extKeyUsage
+	{2, 5, 29, 19}, // basicConstraints
+	{2, 5, 29, 17}, // subjectAltName
+	{2, 5, 29, 30}, // nameConstraints
+	{2, 5, 29, 14}, // subjectKeyIdentifier
+	{2, 5, 29, 35}, // authorityKeyIdentifier
+}
+
+// CheckSelfSignedShape reports whether cert has exactly the shape
+// [SelfSignedCertificate] generates, whatever host it was generated on: an
+// X.509 v3 CA with valid basic constraints and a zero path length; critical
+// name constraints whose permitted DNS names are exactly its own DNS SANs
+// (non-empty) and whose permitted IP ranges are exactly the single-host
+// loopback ranges, with no excluded subtrees and no email or URI constraints;
+// loopback IP SANs only; key usage digital signature and cert sign; server
+// authentication only; no extension outside the set it writes; and, when
+// commonName is not empty, that subject. Anything else wraps [ErrNotTrustable].
 //
 // It does not compare the names with this host's, so a record of a
 // certificate generated under an earlier hostname is still recognised as the
@@ -28,42 +46,46 @@ var ErrNotTrustable = errors.New("certificate is not safe to trust as a root")
 // adding it.
 func CheckSelfSignedShape(cert *x509.Certificate, commonName string) error {
 	refuse := func(why string) error { return fmt.Errorf("%w: %s", ErrNotTrustable, why) }
-	if commonName != "" && cert.Subject.CommonName != commonName {
+	switch {
+	case commonName != "" && cert.Subject.CommonName != commonName:
 		return refuse(fmt.Sprintf("its subject is %q, not %q", cert.Subject.CommonName, commonName))
-	}
-	if !cert.IsCA || !cert.BasicConstraintsValid {
-		return refuse("it is not a CA")
-	}
-	if !cert.MaxPathLenZero || cert.MaxPathLen != 0 {
+	case cert.Version != 3:
+		return refuse(fmt.Sprintf("it is an X.509 v%d certificate, not v3", cert.Version))
+	case !cert.BasicConstraintsValid || !cert.IsCA:
+		return refuse("it is not a CA with valid basic constraints")
+	case !cert.MaxPathLenZero || cert.MaxPathLen != 0:
 		return refuse("its path length is not zero")
-	}
-	if !cert.PermittedDNSDomainsCritical {
+	case cert.KeyUsage != x509.KeyUsageDigitalSignature|x509.KeyUsageCertSign:
+		return refuse("its key usage is not digital signature and cert sign")
+	case !slices.Equal(cert.ExtKeyUsage, []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}) || len(cert.UnknownExtKeyUsage) > 0:
+		return refuse("its extended key usage is not server authentication alone")
+	case !cert.PermittedDNSDomainsCritical:
 		return refuse("it has no critical name constraints")
-	}
-	if len(cert.PermittedDNSDomains) == 0 || !sameFold(cert.PermittedDNSDomains, cert.DNSNames) {
+	case len(cert.PermittedDNSDomains) == 0 || !sameFold(cert.PermittedDNSDomains, cert.DNSNames):
 		return refuse("its permitted DNS names are not exactly its own names")
-	}
-	if !sameRanges(cert) {
+	case !sameRanges(cert):
 		return refuse("its permitted IP ranges are not exactly the loopback addresses")
+	case !loopbackOnly(cert):
+		return refuse("it names an address that is not loopback")
+	case len(cert.ExcludedDNSDomains)+len(cert.ExcludedIPRanges)+len(cert.ExcludedEmailAddresses)+
+		len(cert.ExcludedURIDomains)+len(cert.PermittedEmailAddresses)+len(cert.PermittedURIDomains)+
+		len(cert.EmailAddresses)+len(cert.URIs) > 0:
+		return refuse("it carries names or constraints of a kind this package never generates")
 	}
-	if len(cert.ExcludedDNSDomains)+len(cert.ExcludedIPRanges)+len(cert.ExcludedEmailAddresses)+
-		len(cert.ExcludedURIDomains)+len(cert.PermittedEmailAddresses)+len(cert.PermittedURIDomains) > 0 {
-		return refuse("it carries name constraints of a kind this package never generates")
+	for _, ext := range cert.Extensions {
+		if !slices.ContainsFunc(generatedExtensions, ext.Id.Equal) {
+			return refuse(fmt.Sprintf("it carries extension %s, which this package never writes", ext.Id))
+		}
 	}
 	return nil
 }
 
-// CheckTrustAnchor reports whether cert is safe for install-ca to make a
-// trusted root for a product generating with opts: a leaf, which vouches for
-// nothing else, or exactly the CA [SelfSignedCertificate] generates for opts
-// on this host (its shape, its common name, and its permitted DNS names equal
-// to opts' names). A CA constrained to anything else is refused with
-// [ErrNotTrustable], so a certificate a service account or a user wrote cannot
-// get a root for another site trusted.
+// CheckTrustAnchor reports whether cert is exactly the CA [SelfSignedCertificate]
+// generates for opts on this host: its shape ([CheckSelfSignedShape]), opts'
+// common name, and DNS names equal to opts' names. It is the only certificate
+// install-ca makes a trusted root; anything else, a leaf included, wraps
+// [ErrNotTrustable].
 func CheckTrustAnchor(cert *x509.Certificate, opts CertOptions) error {
-	if !cert.IsCA && cert.KeyUsage&x509.KeyUsageCertSign == 0 {
-		return nil
-	}
 	commonName := opts.CommonName
 	if commonName == "" {
 		commonName = "localhost"
@@ -71,9 +93,9 @@ func CheckTrustAnchor(cert *x509.Certificate, opts CertOptions) error {
 	if err := CheckSelfSignedShape(cert, commonName); err != nil {
 		return err
 	}
-	if !sameFold(cert.PermittedDNSDomains, names(opts)) {
-		return fmt.Errorf("%w: it is constrained to %s, not this host's %s", ErrNotTrustable,
-			strings.Join(cert.PermittedDNSDomains, ", "), strings.Join(names(opts), ", "))
+	if !sameFold(cert.DNSNames, names(opts)) {
+		return fmt.Errorf("%w: it names %s, not this host's %s", ErrNotTrustable,
+			strings.Join(cert.DNSNames, ", "), strings.Join(names(opts), ", "))
 	}
 	return nil
 }
@@ -99,7 +121,7 @@ func sameRanges(cert *x509.Certificate) bool {
 	if len(cert.PermittedIPRanges) != len(want) {
 		return false
 	}
-	key := func(ip []byte, mask []byte) string { return string(ip) + "/" + string(mask) }
+	key := func(ip, mask []byte) string { return string(ip) + "/" + string(mask) }
 	have := map[string]bool{}
 	for _, r := range cert.PermittedIPRanges {
 		ip := r.IP
@@ -110,6 +132,16 @@ func sameRanges(cert *x509.Certificate) bool {
 	}
 	for _, r := range want {
 		if !have[key(r.IP, r.Mask)] {
+			return false
+		}
+	}
+	return true
+}
+
+// loopbackOnly reports whether every IP SAN is a loopback address.
+func loopbackOnly(cert *x509.Certificate) bool {
+	for _, ip := range cert.IPAddresses {
+		if !ip.IsLoopback() {
 			return false
 		}
 	}
