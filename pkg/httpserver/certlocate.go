@@ -148,18 +148,30 @@ func (e *UntrustedError) Error() string {
 // Unwrap returns the reason.
 func (e *UntrustedError) Unwrap() error { return e.Err }
 
-// verifyDir checks that dir, its parent and its contents are private. Tests
-// replace it: whether a temp directory counts as trusted depends on the
-// runner's accounts.
+// verifyDir checks that dir and its ancestors are private and that the
+// certificate in it is a plain file with a trusted owner, judged through the
+// handle it is opened with. Tests replace it: whether a temp directory counts
+// as trusted depends on the runner's accounts.
+//
+// The directory's other contents are not walked. The private key beside the
+// certificate is written for the service account alone
+// (Options.ExcludeAdministrators), so an elevated administrator running
+// install-ca on Windows cannot open it to judge it, and a walk that must open
+// every entry refused every installed service's directory. Only the
+// certificate is trusted here, so only the certificate is judged.
 var verifyDir = func(dir string) error {
-	opts := securedir.Options{Files: []string{DefaultCertFileName}}
+	var opts securedir.Options
 	// Canonical resolves links that root owns (macOS /var) and refuses one an
-	// unprivileged user planted; Verify itself refuses every link.
+	// unprivileged user planted; OpenFile refuses a link at the file.
 	canonical, err := securedir.Canonical(dir, opts)
 	if err != nil {
 		return err
 	}
-	return securedir.Verify(canonical, opts)
+	file, err := securedir.OpenFile(filepath.Join(canonical, DefaultCertFileName), os.O_RDONLY, opts)
+	if err != nil {
+		return err
+	}
+	return file.Close()
 }
 
 // Resolve returns the certificate directory and file for the daemon. It never
