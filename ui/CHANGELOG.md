@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.3.0...auth-ui-v0.3.1) (2026-12-07)
+
+
+### Miscellaneous
+
+* **deps:** update node.js to v26.14.0 ([#312](https://github.com/MustardSeedNetworks/foundation/issues/312)) ([06a594a](https://github.com/MustardSeedNetworks/foundation/commit/06a594a803f3ba3f32f22f2ba856cd6a211411e3))
+
 ## [0.3.0](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.2.7...auth-ui-v0.3.0) (2026-11-30)
 
 
