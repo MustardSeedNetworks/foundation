@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.32.0...v0.32.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **truststore:** remove roots an unrecorded install-ca trusted ([#332](https://github.com/MustardSeedNetworks/foundation/issues/332)) ([c590a32](https://github.com/MustardSeedNetworks/foundation/commit/c590a325c3c96efa0a3fe90dfbfcffd4fae6a204)), closes [#331](https://github.com/MustardSeedNetworks/foundation/issues/331)
+
 ## [0.32.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.31.1...v0.32.0) (2026-12-07)
 
 
