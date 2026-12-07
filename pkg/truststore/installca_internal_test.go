@@ -45,8 +45,18 @@ func writeServerCert(t *testing.T, dir string, notAfter time.Time) *x509.Certifi
 		DNSNames:              []string{"localhost", "seed.local"},
 		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1")},
 		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		BasicConstraintsValid: true,
 		IsCA:                  true,
+		// The shape httpserver generates (v0.29.2+): install-ca trusts
+		// nothing else.
+		MaxPathLenZero:              true,
+		PermittedDNSDomainsCritical: true,
+		PermittedDNSDomains:         []string{"localhost", "seed.local"},
+		PermittedIPRanges: []*net.IPNet{
+			{IP: net.IPv4(127, 0, 0, 1).To4(), Mask: net.CIDRMask(32, 32)},
+			{IP: net.IPv6loopback, Mask: net.CIDRMask(128, 128)},
+		},
 	}
 	der, err := x509.CreateCertificate(rand.Reader, &tmpl, &tmpl, &key.PublicKey, key)
 	if err != nil {
@@ -105,6 +115,7 @@ func opts(dir string) CAOptions {
 		Locator:   httpserver.Locator{Dir: dir, Getenv: func(string) string { return "" }},
 		StartHint: "`seed web`",
 		Port:      8443,
+		Cert:      httpserver.CertOptions{CommonName: "The Seed Self-Signed", DNSNames: []string{"localhost", "seed.local"}},
 	}
 }
 
@@ -487,6 +498,61 @@ func TestParseRemoved(t *testing.T) {
 			got, err := parseRemoved([]byte(tt.out))
 			if (err != nil) != tt.wantErr || got != tt.want {
 				t.Errorf("parseRemoved(%q) = %d, %v; want %d, err=%v", tt.out, got, err, tt.want, tt.wantErr)
+			}
+		})
+	}
+}
+
+// install-ca no longer trusts a CA left from before httpserver constrained
+// its names (foundation#308): nothing reaches the trust store.
+func TestInstallCARefusesAnUnconstrainedCA(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := x509.Certificate{
+		SerialNumber: big.NewInt(9), Subject: pkix.Name{CommonName: "old"},
+		NotBefore: fixedNow.Add(-time.Hour), NotAfter: fixedNow.Add(time.Hour),
+		KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign, BasicConstraintsValid: true, IsCA: true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, &tmpl, &tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, httpserver.DefaultCertFileName),
+		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fb := &fakeBackend{}
+	err = installCA(t.Context(), &bytes.Buffer{}, opts(dir), fb.backend(), func() time.Time { return fixedNow })
+	if !errors.Is(err, httpserver.ErrNotTrustable) || len(fb.installed) != 0 {
+		t.Fatalf("err = %v, installs = %d; want ErrNotTrustable and nothing trusted", err, len(fb.installed))
+	}
+}
+
+// install-ca trusts only the certificate the product generates for this host:
+// the same certificate under another product's options, or another host's
+// names, is refused and nothing reaches the trust store.
+func TestInstallCATrustsOnlyTheProductsCertificate(t *testing.T) {
+	t.Parallel()
+	tests := map[string]httpserver.CertOptions{
+		"another common name":  {CommonName: "stemd", DNSNames: []string{"localhost", "seed.local"}},
+		"another host's names": {CommonName: "The Seed Self-Signed", DNSNames: []string{"localhost", "other.local"}},
+		"no options":           {},
+	}
+	for name, cert := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			writeServerCert(t, dir, fixedNow.Add(time.Hour))
+			o := opts(dir)
+			o.Cert = cert
+			fb := &fakeBackend{}
+			err := installCA(t.Context(), &bytes.Buffer{}, o, fb.backend(), func() time.Time { return fixedNow })
+			if !errors.Is(err, httpserver.ErrNotTrustable) || len(fb.installed) != 0 {
+				t.Fatalf("err = %v, installs = %d; want ErrNotTrustable and nothing trusted", err, len(fb.installed))
 			}
 		})
 	}

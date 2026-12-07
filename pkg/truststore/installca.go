@@ -42,6 +42,12 @@ type CAOptions struct {
 	// Port is the HTTPS port the daemon serves on; it appears in the
 	// verification command.
 	Port int
+
+	// Cert is how the product generates its certificate, the same
+	// httpserver.CertOptions its listener uses. install-ca trusts only exactly
+	// that certificate ([httpserver.CheckTrustAnchor]): its common name, this
+	// host's names, loopback, and the constrained CA shape.
+	Cert httpserver.CertOptions
 }
 
 // Error is a failure that says what happened, why, and what to do next.
@@ -131,6 +137,16 @@ func installCA(ctx context.Context, w io.Writer, opts CAOptions, b backend, now 
 			What: fmt.Sprintf("the certificate at %s expired on %s", loc.CertPath, cert.NotAfter.UTC().Format(time.DateOnly)),
 			Why:  "an expired root is refused by every browser, so trusting it would change nothing",
 			Next: fmt.Sprintf("delete %s and its key, start %s so it generates a new one, then run install-ca again", loc.CertPath, opts.StartHint),
+		}
+	}
+
+	if err := httpserver.CheckTrustAnchor(cert, opts.Cert); err != nil {
+		return &Error{
+			What: fmt.Sprintf("refusing to trust %s", loc.CertPath),
+			Why: "install-ca trusts only the certificate " + opts.Product + " generates for this host, " +
+				"a CA limited to its own names, and this is not it: " + err.Error(),
+			Next: fmt.Sprintf("restart %s so it replaces the certificate (foundation v0.29.2 or later), then run install-ca again", opts.StartHint),
+			Err:  err,
 		}
 	}
 

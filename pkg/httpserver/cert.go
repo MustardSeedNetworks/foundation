@@ -255,8 +255,10 @@ func certificateProblem(cert tls.Certificate, opts CertOptions) string {
 	if time.Now().After(leaf.NotAfter) {
 		return "expired"
 	}
-	if leaf.IsCA && (!leaf.PermittedDNSDomainsCritical || !leaf.MaxPathLenZero) {
-		return "an unconstrained CA (it could vouch for any name once trusted)"
+	if leaf.IsCA {
+		if err := CheckSelfSignedShape(leaf, ""); err != nil {
+			return "a CA not limited to its own names (" + err.Error() + ")"
+		}
 	}
 	for _, name := range names(opts) {
 		if leaf.VerifyHostname(name) != nil {
