@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.4](https://github.com/MustardSeedNetworks/foundation/compare/v0.29.3...v0.29.4) (2026-12-07)
+
+
+### Miscellaneous
+
+* **deps:** update node.js to v26.14.0 ([#312](https://github.com/MustardSeedNetworks/foundation/issues/312)) ([06a594a](https://github.com/MustardSeedNetworks/foundation/commit/06a594a803f3ba3f32f22f2ba856cd6a211411e3))
+
 ## [0.29.3](https://github.com/MustardSeedNetworks/foundation/compare/v0.29.2...v0.29.3) (2026-12-02)
 
 
