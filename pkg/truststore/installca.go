@@ -256,6 +256,17 @@ func uninstallRecorded(ctx context.Context, w io.Writer, opts CAOptions, b backe
 	return nil
 }
 
+// RemoveUnrecorded is the cleanup [InstallCA] and [UninstallCA] run when a
+// product has no [Record], for a product that drives [Install] and
+// [Uninstall] itself: it untrusts every trust-store certificate under
+// commonName that the product could have generated (self-signed, that name
+// as subject and issuer), except keep, and reports each one to w. It returns
+// how many it removed. An empty commonName removes nothing.
+func RemoveUnrecorded(ctx context.Context, w io.Writer, product, commonName string, keep *x509.Certificate) (int, error) {
+	opts := CAOptions{Product: product, Cert: httpserver.CertOptions{CommonName: commonName}}
+	return removeUnrecorded(ctx, w, opts, hostBackend, keep)
+}
+
 // removeUnrecorded untrusts every certificate the trust store holds under the
 // product's common name that the product could have generated (self-signed,
 // that name as subject and issuer), except keep. It runs only when there is
