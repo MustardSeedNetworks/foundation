@@ -296,3 +296,34 @@ func TestDetectLinuxStore_MatchesFirstPresentAnchorDir(t *testing.T) {
 		t.Errorf("unexpected anchor suffix %q", store.Suffix)
 	}
 }
+
+// The Linux store holds the product's anchor under its own file name; a
+// certificate there is listed only when it carries the product's name.
+func TestTrustedInStore(t *testing.T) {
+	t.Parallel()
+	own := newCertData(t)
+	tests := map[string]struct {
+		anchor     []byte
+		commonName string
+		want       int
+	}{
+		"no anchor":        {nil, "The Seed Self-Signed", 0},
+		"the product's":    {own.pem, "The Seed Self-Signed", 1},
+		"a different name": {own.pem, "stemd", 0},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			store := linuxStore{AnchorDir: t.TempDir(), Suffix: ".crt"}
+			if tt.anchor != nil {
+				if err := os.WriteFile(store.anchorPath("seed"), tt.anchor, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := trustedInStore(store, "seed", tt.commonName)
+			if err != nil || len(got) != tt.want {
+				t.Fatalf("trustedInStore = %d, %v; want %d", len(got), err, tt.want)
+			}
+		})
+	}
+}

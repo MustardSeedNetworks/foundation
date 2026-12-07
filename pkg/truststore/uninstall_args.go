@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/pem"
 	"fmt"
 	"strconv"
 	"strings"
@@ -62,4 +63,41 @@ func parseRemoved(out []byte) (int, error) {
 		}
 	}
 	return 0, fmt.Errorf("could not tell whether the certificate was removed: %s", trimError(out))
+}
+
+// listScript prints, one per line as base64 DER, the LocalMachine\Root
+// certificates whose subject common name equals TRUSTSTORE_CN. Like
+// [removeScript] it is a constant and takes its input from the environment.
+const listScript = `$ErrorActionPreference = 'Stop'
+$want = $env:TRUSTSTORE_CN
+Get-ChildItem Cert:\LocalMachine\Root |
+  Where-Object { $_.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false) -ceq $want } |
+  ForEach-Object { 'cert=' + [Convert]::ToBase64String($_.RawData) }`
+
+// listedEnv names the variable carrying the common name to [listScript].
+const listedEnv = "TRUSTSTORE_CN"
+
+// powershellListCmd returns the powershell.exe argv and extra environment
+// that list LocalMachine\Root certificates named commonName.
+func powershellListCmd(commonName string) (args, env []string) {
+	return []string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", listScript},
+		[]string{listedEnv + "=" + commonName}
+}
+
+// parseListed reads [listScript]'s output, keeping certificates that parse and
+// carry exactly commonName.
+func parseListed(out []byte, commonName string) []certData {
+	var found []certData
+	for line := range strings.SplitSeq(string(out), "\n") {
+		b64, ok := strings.CutPrefix(strings.TrimSpace(line), "cert=")
+		if !ok {
+			continue
+		}
+		der, err := base64.StdEncoding.DecodeString(b64)
+		if err != nil {
+			continue
+		}
+		found = append(found, parseCerts(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), commonName)...)
+	}
+	return found
 }

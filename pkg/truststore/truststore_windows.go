@@ -51,3 +51,16 @@ func uninstallPlatform(ctx context.Context, _ string, cd certData) (Result, erro
 	}
 	return Result{Stores: []string{windowsStore}}, nil
 }
+
+// trustedPlatform lists LocalMachine\Root certificates whose subject common
+// name is commonName.
+func trustedPlatform(ctx context.Context, _, commonName string) ([]certData, error) {
+	args, env := powershellListCmd(commonName)
+	cmd := exec.CommandContext(ctx, "powershell.exe", args...)
+	cmd.Env = append(os.Environ(), env...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return nil, fmt.Errorf("list LocalMachine\\Root: %s: %w", trimError(out), err)
+	}
+	return parseListed(out, commonName), nil
+}

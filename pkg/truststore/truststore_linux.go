@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -224,4 +225,30 @@ func anchorHolds(root *os.Root, anchor string, cd certData) bool {
 	}
 	have, err := parseCert(data)
 	return err == nil && have.cert.Equal(cd.cert)
+}
+
+// trustedPlatform returns the product's anchor file when it holds a
+// certificate named commonName: install-ca has only ever written there.
+func trustedPlatform(_ context.Context, name, commonName string) ([]certData, error) {
+	store, ok := detectLinuxStore()
+	if !ok {
+		return nil, errNoStore
+	}
+	return trustedInStore(store, name, commonName)
+}
+
+func trustedInStore(store linuxStore, name, commonName string) ([]certData, error) {
+	root, err := os.OpenRoot(store.AnchorDir)
+	if err != nil {
+		return nil, fmt.Errorf("open %s: %w", store.AnchorDir, err)
+	}
+	defer func() { _ = root.Close() }()
+	data, err := root.ReadFile(store.anchorName(name))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", store.anchorPath(name), err)
+	}
+	return parseCerts(data, commonName), nil
 }
