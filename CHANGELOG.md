@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.31.1...v0.32.0) (2026-12-07)
+
+
+### Features
+
+* **truststore:** install-ca records exactly the bytes it trusts ([#329](https://github.com/MustardSeedNetworks/foundation/issues/329)) ([2901a27](https://github.com/MustardSeedNetworks/foundation/commit/2901a2780d51dd34a511fd80cc5e7ecf6439665b)), closes [#328](https://github.com/MustardSeedNetworks/foundation/issues/328)
+
 ## [0.31.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.31.0...v0.31.1) (2026-12-07)
 
 
