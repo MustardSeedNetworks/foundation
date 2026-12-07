@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.29.5...v0.30.0) (2026-12-07)
+
+
+### Features
+
+* **truststore:** a root-only record of the certificate install-ca trusted ([#318](https://github.com/MustardSeedNetworks/foundation/issues/318)) ([5d9856f](https://github.com/MustardSeedNetworks/foundation/commit/5d9856fd8fa7eaccfd8fd2e097e57e96b2397ca3))
+
 ## [0.29.5](https://github.com/MustardSeedNetworks/foundation/compare/v0.29.4...v0.29.5) (2026-12-07)
 
 
