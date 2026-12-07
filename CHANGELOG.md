@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.30.0...v0.31.0) (2026-12-07)
+
+
+### Features
+
+* **truststore:** trust only the exact certificate the product generates for this host ([#322](https://github.com/MustardSeedNetworks/foundation/issues/322)) ([9bb2369](https://github.com/MustardSeedNetworks/foundation/commit/9bb2369e9555a3b2f46a1f390bab2de6a746a4f2)), closes [#308](https://github.com/MustardSeedNetworks/foundation/issues/308)
+
 ## [0.30.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.29.5...v0.30.0) (2026-12-07)
 
 
