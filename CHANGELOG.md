@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.34.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.33.0...v0.34.0) (2026-12-07)
+
+
+### Features
+
+* **logsafe:** export the log-value sanitiser authlog uses ([#338](https://github.com/MustardSeedNetworks/foundation/issues/338)) ([75dd890](https://github.com/MustardSeedNetworks/foundation/commit/75dd89091c34167cd04b72d895a7088eaa3a9f4e)), closes [#337](https://github.com/MustardSeedNetworks/foundation/issues/337)
+
 ## [0.33.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.32.1...v0.33.0) (2026-12-07)
 
 
