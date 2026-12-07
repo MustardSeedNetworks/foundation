@@ -204,3 +204,24 @@ func trimError(out []byte) string {
 	}
 	return s
 }
+
+// parseCerts reads every CERTIFICATE block in data whose subject common name
+// is commonName, skipping blocks that do not parse.
+func parseCerts(data []byte, commonName string) []certData {
+	var out []certData
+	for {
+		var block *pem.Block
+		block, data = pem.Decode(data)
+		if block == nil {
+			return out
+		}
+		if block.Type != "CERTIFICATE" {
+			continue
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil || cert.Subject.CommonName != commonName {
+			continue
+		}
+		out = append(out, certData{cert: cert, pem: pem.EncodeToMemory(block)})
+	}
+}

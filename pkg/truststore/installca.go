@@ -86,9 +86,12 @@ func (e *Error) Unwrap() error { return e.Err }
 type backend struct {
 	install   func(ctx context.Context, name string, cd certData) (Result, error)
 	uninstall func(ctx context.Context, name string, cd certData) (Result, error)
+	// trusted lists the certificates in the trust store whose subject common
+	// name is commonName.
+	trusted func(ctx context.Context, name, commonName string) ([]certData, error)
 }
 
-var hostBackend = backend{install: installPlatform, uninstall: uninstallPlatform}
+var hostBackend = backend{install: installPlatform, uninstall: uninstallPlatform, trusted: trustedPlatform}
 
 // InstallCA locates the product's certificate, validates it, trusts it in the
 // OS root store and writes a summary of what it trusted to w: the path,
@@ -207,7 +210,12 @@ func replaceRecorded(ctx context.Context, w io.Writer, opts CAOptions, cd certDa
 	if err != nil {
 		return err
 	}
-	if found && !bytes.Equal(prev.cert.Raw, cd.cert.Raw) {
+	switch {
+	case !found:
+		if _, err = removeUnrecorded(ctx, w, opts, b, cd.cert); err != nil {
+			return err
+		}
+	case !bytes.Equal(prev.cert.Raw, cd.cert.Raw):
 		if _, err = b.uninstall(ctx, opts.Product, prev); err != nil {
 			return failure(opts, "removing the previously trusted certificate failed", err)
 		}
@@ -227,12 +235,15 @@ func uninstallRecorded(ctx context.Context, w io.Writer, opts CAOptions, b backe
 	if err != nil {
 		return err
 	}
-	if !found {
-		write(w, "Nothing to remove: install-ca has not trusted a %s certificate on this host\n", opts.Product)
-		return nil
-	}
 	ctx, cancel := context.WithTimeout(ctx, installTimeout)
 	defer cancel()
+	if !found {
+		removed, err := removeUnrecorded(ctx, w, opts, b, nil)
+		if err == nil && removed == 0 {
+			write(w, "Nothing to remove: no %s certificate is trusted on this host\n", opts.Product)
+		}
+		return err
+	}
 	res, err := b.uninstall(ctx, opts.Product, cd)
 	if err != nil {
 		return failure(opts, "removing the certificate from the trust store failed", err)
@@ -243,6 +254,50 @@ func uninstallRecorded(ctx context.Context, w io.Writer, opts CAOptions, b backe
 	write(w, "Removed the trusted %s certificate from the trust store\n", opts.Product)
 	describe(w, cd.cert, res)
 	return nil
+}
+
+// removeUnrecorded untrusts every certificate the trust store holds under the
+// product's common name that the product could have generated (self-signed,
+// that name as subject and issuer), except keep. It runs only when there is
+// no record: an install-ca from before records existed trusted the
+// certificate of its day, possibly a CA without name constraints, and nothing
+// else will ever remove it. The test is looser than [httpserver.CheckTrustAnchor]
+// because it only ever takes trust away; a certificate it would remove is never
+// one install-ca would trust. A product without its own common name gets no
+// sweep, since "localhost" is shared with other tools.
+func removeUnrecorded(ctx context.Context, w io.Writer, opts CAOptions, b backend, keep *x509.Certificate) (int, error) {
+	if opts.Cert.CommonName == "" {
+		return 0, nil
+	}
+	found, err := b.trusted(ctx, opts.Product, opts.Cert.CommonName)
+	if errors.Is(err, ErrUnsupportedPlatform) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, failure(opts, "listing the trusted "+opts.Product+" certificates failed", err)
+	}
+	removed := 0
+	for _, cd := range found {
+		if !generatedBy(cd.cert, opts.Cert.CommonName) || (keep != nil && cd.cert.Equal(keep)) {
+			continue
+		}
+		if _, err = b.uninstall(ctx, opts.Product, cd); err != nil {
+			return removed, failure(opts, "removing a previously trusted certificate failed", err)
+		}
+		removed++
+		write(w, "Removed a previously trusted %s certificate (SHA-256 %s)\n", opts.Product, Fingerprint(cd.cert))
+	}
+	return removed, nil
+}
+
+// generatedBy reports whether cert is self-signed under commonName: the
+// subject and issuer are that name and its signature verifies with its own
+// key. Any shape an earlier release generated passes; that is safe only for
+// removing trust.
+func generatedBy(cert *x509.Certificate, commonName string) bool {
+	return cert.Subject.CommonName == commonName &&
+		bytes.Equal(cert.RawIssuer, cert.RawSubject) &&
+		cert.CheckSignature(cert.SignatureAlgorithm, cert.RawTBSCertificate, cert.Signature) == nil
 }
 
 // readRecord reads the record, accepting only a certificate of the product's

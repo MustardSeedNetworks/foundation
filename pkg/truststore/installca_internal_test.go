@@ -89,6 +89,7 @@ func newCertData(t *testing.T) certData {
 }
 
 type fakeBackend struct {
+	store       []certData
 	installed   []string
 	uninstalled []string
 	pem         []byte
@@ -105,6 +106,15 @@ func (f *fakeBackend) backend() backend {
 		uninstall: func(_ context.Context, name string, cd certData) (Result, error) {
 			f.uninstalled = append(f.uninstalled, name+" "+Fingerprint(cd.cert))
 			return Result{Stores: []string{"Fake store"}}, f.err
+		},
+		trusted: func(_ context.Context, _, commonName string) ([]certData, error) {
+			var named []certData
+			for _, cd := range f.store {
+				if cd.cert.Subject.CommonName == commonName {
+					named = append(named, cd)
+				}
+			}
+			return named, nil
 		},
 	}
 }

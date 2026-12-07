@@ -15,11 +15,14 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/pem"
 	"errors"
 	"math/big"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -65,6 +68,7 @@ func TestInstallCARecordsTheBytesItTrusts(t *testing.T) {
 			t.Fatal("nothing was recorded, so nothing should be untrusted")
 			return Result{}, nil
 		},
+		trusted: func(context.Context, string, string) ([]certData, error) { return nil, nil },
 	}
 	if err := installCA(t.Context(), &bytes.Buffer{}, o, b, func() time.Time { return fixedNow }); err != nil {
 		t.Fatal(err)
@@ -210,4 +214,123 @@ func makeForeignCert(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+// oldShapeCert is a self-signed CA of the kind releases before v0.29.2
+// generated: the product's name, no name constraints.
+func oldShapeCert(t *testing.T, commonName string, selfSigned bool) certData {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := x509.Certificate{SerialNumber: big.NewInt(9), Subject: pkix.Name{CommonName: commonName},
+		NotBefore: fixedNow.Add(-time.Hour), NotAfter: fixedNow.Add(time.Hour),
+		BasicConstraintsValid: true, IsCA: true, DNSNames: []string{"localhost"},
+		KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign}
+	signer := key
+	if !selfSigned {
+		if signer, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader); err != nil {
+			t.Fatal(err)
+		}
+	}
+	der, err := x509.CreateCertificate(rand.Reader, &tmpl, &tmpl, &key.PublicKey, signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cd, err := parseCert(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cd
+}
+
+// With no record, a root an install-ca from before records trusted is
+// removed if the product could have generated it, whatever its shape; a
+// certificate it could not have generated is never touched.
+func TestUnrecordedRootsAreCleanedUp(t *testing.T) {
+	t.Parallel()
+	const productCN = "The Seed Self-Signed"
+	tests := []struct {
+		name        string
+		op          string
+		store       func(t *testing.T, current certData) []certData
+		noCN        bool
+		wantRemoved int
+	}{
+		{"uninstall removes an old-shape root", "uninstall",
+			func(t *testing.T, _ certData) []certData { return []certData{oldShapeCert(t, productCN, true)} }, false, 1},
+		{"uninstall removes the served certificate", "uninstall",
+			func(_ *testing.T, current certData) []certData { return []certData{current} }, false, 1},
+		{"install replaces an old-shape root", "install",
+			func(t *testing.T, _ certData) []certData { return []certData{oldShapeCert(t, productCN, true)} }, false, 1},
+		{"install keeps the certificate it is trusting", "install",
+			func(_ *testing.T, current certData) []certData { return []certData{current} }, false, 0},
+		{"another product's root", "uninstall",
+			func(t *testing.T, _ certData) []certData { return []certData{oldShapeCert(t, "stemd", true)} }, false, 0},
+		{"the product's name, signed by someone else", "uninstall",
+			func(t *testing.T, _ certData) []certData { return []certData{oldShapeCert(t, productCN, false)} }, false, 0},
+		{"a product without its own name", "uninstall",
+			func(t *testing.T, _ certData) []certData { return []certData{oldShapeCert(t, "localhost", true)} }, true, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			o, certPath := recordedOpts(t)
+			if tt.noCN {
+				o.Cert.CommonName = ""
+			}
+			current, err := loadCert(certPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fb := &fakeBackend{store: tt.store(t, current)}
+			if tt.op == "install" {
+				err = installCA(t.Context(), &bytes.Buffer{}, o, fb.backend(), func() time.Time { return fixedNow })
+			} else {
+				err = uninstallCA(t.Context(), &bytes.Buffer{}, o, fb.backend())
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(fb.uninstalled) != tt.wantRemoved {
+				t.Fatalf("untrusted %v, want %d", fb.uninstalled, tt.wantRemoved)
+			}
+			for _, cd := range fb.store {
+				removed := slices.Contains(fb.uninstalled, "seed "+Fingerprint(cd.cert))
+				if removed != (tt.wantRemoved > 0) {
+					t.Errorf("certificate %s removed = %v", cd.cert.Subject.CommonName, removed)
+				}
+			}
+		})
+	}
+}
+
+func TestParseListed(t *testing.T) {
+	t.Parallel()
+	own := oldShapeCert(t, "The Seed Self-Signed", true)
+	other := oldShapeCert(t, "stemd", true)
+	b64 := func(cd certData) string { return base64.StdEncoding.EncodeToString(cd.cert.Raw) }
+	out := []byte("noise\r\ncert=" + b64(own) + "\r\ncert=" + b64(other) + "\ncert=!!notbase64\ncert=Zm9v\n")
+	got := parseListed(out, "The Seed Self-Signed")
+	if len(got) != 1 || !got[0].cert.Equal(own.cert) {
+		t.Fatalf("parseListed = %d certificates, want only the named one", len(got))
+	}
+}
+
+// The common name travels in the environment, never into the script, so a
+// name with quotes or `$(...)` cannot change what PowerShell runs.
+func TestPowershellListCmd(t *testing.T) {
+	t.Parallel()
+	const name = `x'; Remove-Item C:\ -Recurse; '$(evil)`
+	args, env := powershellListCmd(name)
+	if args[len(args)-1] != listScript || strings.Contains(strings.Join(args, " "), name) {
+		t.Errorf("argv must be the constant script: %q", args)
+	}
+	if want := []string{"TRUSTSTORE_CN=" + name}; !slices.Equal(env, want) {
+		t.Errorf("env = %q, want %q", env, want)
+	}
+	if !strings.Contains(listScript, "-ceq $want") {
+		t.Error("the script must compare the name exactly")
+	}
 }
