@@ -3,6 +3,7 @@
 package truststore
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/x509"
@@ -48,6 +49,12 @@ type CAOptions struct {
 	// that certificate ([httpserver.CheckTrustAnchor]): its common name, this
 	// host's names, loopback, and the constrained CA shape.
 	Cert httpserver.CertOptions
+
+	// Record, when its Dir is set, keeps the certificate install-ca trusted.
+	// InstallCA then replaces the previously recorded root and records the
+	// exact bytes it trusts before trusting them; UninstallCA removes the
+	// recorded root, not whatever certificate the daemon serves by then.
+	Record Record
 }
 
 // Error is a failure that says what happened, why, and what to do next.
@@ -152,6 +159,9 @@ func installCA(ctx context.Context, w io.Writer, opts CAOptions, b backend, now 
 
 	ctx, cancel := context.WithTimeout(ctx, installTimeout)
 	defer cancel()
+	if err = replaceRecorded(ctx, w, opts, cd, b); err != nil {
+		return err
+	}
 	res, err := b.install(ctx, opts.Product, cd)
 	if err != nil {
 		return failure(opts, "trusting the certificate failed", err)
@@ -165,6 +175,9 @@ func installCA(ctx context.Context, w io.Writer, opts CAOptions, b backend, now 
 }
 
 func uninstallCA(ctx context.Context, w io.Writer, opts CAOptions, b backend) error {
+	if opts.Record.Dir != "" {
+		return uninstallRecorded(ctx, w, opts, b)
+	}
 	loc, cd, err := load(opts)
 	if err != nil {
 		return err
@@ -179,6 +192,79 @@ func uninstallCA(ctx context.Context, w io.Writer, opts CAOptions, b backend) er
 	write(w, "Removed %s from the trust store\n", loc.CertPath)
 	describe(w, cert, res)
 	return nil
+}
+
+// replaceRecorded untrusts the root the record names, when it is not cd, then
+// records cd. It runs after cd is validated and before cd is trusted, so the
+// record always holds the bytes about to be trusted and a root is never
+// trusted without one. A record it cannot read stops the install: replacing
+// it would leave the root it names trusted with nothing pointing at it.
+func replaceRecorded(ctx context.Context, w io.Writer, opts CAOptions, cd certData, b backend) error {
+	if opts.Record.Dir == "" {
+		return nil
+	}
+	prev, found, err := readRecord(opts)
+	if err != nil {
+		return err
+	}
+	if found && !bytes.Equal(prev.cert.Raw, cd.cert.Raw) {
+		if _, err = b.uninstall(ctx, opts.Product, prev); err != nil {
+			return failure(opts, "removing the previously trusted certificate failed", err)
+		}
+		write(w, "Removed the previously trusted certificate (SHA-256 %s)\n", Fingerprint(prev.cert))
+	}
+	if err = opts.Record.Write(cd.pem); err != nil {
+		return failure(opts, "recording the certificate to trust failed", err)
+	}
+	return nil
+}
+
+func uninstallRecorded(ctx context.Context, w io.Writer, opts CAOptions, b backend) error {
+	if err := checkName(opts.Product); err != nil {
+		return err
+	}
+	cd, found, err := readRecord(opts)
+	if err != nil {
+		return err
+	}
+	if !found {
+		write(w, "Nothing to remove: install-ca has not trusted a %s certificate on this host\n", opts.Product)
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, installTimeout)
+	defer cancel()
+	res, err := b.uninstall(ctx, opts.Product, cd)
+	if err != nil {
+		return failure(opts, "removing the certificate from the trust store failed", err)
+	}
+	if err = opts.Record.Remove(); err != nil {
+		return failure(opts, "removing the trust record failed", err)
+	}
+	write(w, "Removed the trusted %s certificate from the trust store\n", opts.Product)
+	describe(w, cd.cert, res)
+	return nil
+}
+
+// readRecord reads the record, accepting only a certificate of the product's
+// shape and common name. Host names are not compared: the record may predate
+// a rename, and it must still be removable.
+func readRecord(opts CAOptions) (certData, bool, error) {
+	commonName := opts.Cert.CommonName
+	if commonName == "" {
+		commonName = "localhost"
+	}
+	accept := func(c *x509.Certificate) error { return httpserver.CheckSelfSignedShape(c, commonName) }
+	pemBytes, cert, found, err := opts.Record.Read(accept)
+	if err != nil {
+		return certData{}, false, &Error{
+			What: "refusing to use the trust record in " + opts.Record.Dir,
+			Why:  err.Error(),
+			Next: fmt.Sprintf("inspect %s; remove it only if you know which certificate it names, "+
+				"and remove that certificate from the trust store yourself", opts.Record.Dir),
+			Err: err,
+		}
+	}
+	return certData{cert: cert, pem: pemBytes}, found, nil
 }
 
 // load locates the certificate and reads it once. Everything after this
