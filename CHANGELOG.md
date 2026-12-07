@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.32.1...v0.33.0) (2026-12-07)
+
+
+### Features
+
+* **truststore:** export RemoveUnrecorded for products that drive Install themselves ([#335](https://github.com/MustardSeedNetworks/foundation/issues/335)) ([31541fb](https://github.com/MustardSeedNetworks/foundation/commit/31541fb6bc74d5094521f81a5a2ff20fb3c68a5b))
+
 ## [0.32.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.32.0...v0.32.1) (2026-12-07)
 
 
