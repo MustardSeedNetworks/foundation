@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.31.0...v0.31.1) (2026-12-07)
+
+
+### Documentation
+
+* **adr:** a sign-in lockout answers like a wrong password (ADR 0006 amendment) ([#326](https://github.com/MustardSeedNetworks/foundation/issues/326)) ([9e845c3](https://github.com/MustardSeedNetworks/foundation/commit/9e845c313c9b83a6f02b01a726a0ff498746fde8))
+
 ## [0.31.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.30.0...v0.31.0) (2026-12-07)
 
 
