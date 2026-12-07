@@ -1,7 +1,7 @@
 # ADR 0006 — Actionable errors: one shape, logged at the write site
 
-**Status:** Accepted
-**Date:** 2026-11-30
+**Status:** Amended
+**Date:** 2026-11-30 (amended 2026-12-07: lockout answer)
 
 ## Context
 
@@ -64,8 +64,16 @@ code:
   emits them, so niac needs no mapping layer.
 - **The 500 rule.** Only `internal` is a 500. Anything the operator can
   correct is a 4xx. A peer or subsystem outside the daemon is a 502 or 503.
-- **Lockout.** A sign-in lockout is `rate_limited` with `retryAfter`, not
-  `unauthenticated`.
+- **Lockout** (amended 2026-12-07). A sign-in lockout answers exactly like a
+  wrong password: the same `unauthenticated` 401, the same body, no
+  `retryAfter` and no `Retry-After`. `pkg/lockout` locks only the real
+  account, so a distinct lockout answer (the original `rate_limited` with
+  `retryAfter`) tells a caller that the username they guessed exists. The
+  shared refusal's `hint` carries the rule instead ("after N failed attempts
+  sign-in pauses for M minutes"), so a locked-out operator still learns why.
+  The log line and the `auth.forbidden` audit (`reason=locked`) record which
+  it was. Busy hashing slots (`lockout.ErrBusy`) stay `rate_limited` with
+  `retryAfter`: they are the same for every username.
 
 **Logging at the write site.**
 
