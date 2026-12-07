@@ -134,6 +134,17 @@ func installCA(ctx context.Context, w io.Writer, opts CAOptions, b backend, now 
 		}
 	}
 
+	if cert.IsCA || cert.KeyUsage&x509.KeyUsageCertSign != 0 {
+		if err := httpserver.CheckSelfSignedShape(cert, ""); err != nil {
+			return &Error{
+				What: fmt.Sprintf("refusing to trust %s", loc.CertPath),
+				Why:  "it is a certificate authority not limited to its own names, so once trusted its key could vouch for other sites: " + err.Error(),
+				Next: fmt.Sprintf("restart %s so it replaces the certificate with a constrained one (foundation v0.29.2 or later), then run install-ca again", opts.StartHint),
+				Err:  err,
+			}
+		}
+	}
+
 	ctx, cancel := context.WithTimeout(ctx, installTimeout)
 	defer cancel()
 	res, err := b.install(ctx, opts.Product, cd)
