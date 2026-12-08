@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.35.2](https://github.com/MustardSeedNetworks/foundation/compare/v0.35.1...v0.35.2) (2026-12-08)
+
+
+### Documentation
+
+* add contributing guide with the pr-body pre-check ([#227](https://github.com/MustardSeedNetworks/foundation/issues/227)) ([ab4de6f](https://github.com/MustardSeedNetworks/foundation/commit/ab4de6f4a0d5de7496ec8ca69f622ed63608f141)), closes [#226](https://github.com/MustardSeedNetworks/foundation/issues/226)
+
 ## [0.35.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.35.0...v0.35.1) (2026-12-08)
 
 
