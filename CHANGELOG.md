@@ -1,5 +1,293 @@
 # Changelog
 
+## [0.35.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.34.1...v0.35.0) (2026-12-08)
+
+
+### Features
+
+* **apierr:** per-input details and a log scrubber hook (ADR 0006 amendment) ([#343](https://github.com/MustardSeedNetworks/foundation/issues/343)) ([9f1e0c7](https://github.com/MustardSeedNetworks/foundation/commit/9f1e0c73515b9e85128a29b0680ac9ee17c01a08))
+
+## [0.34.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.34.0...v0.34.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/golang-jwt/jwt/v5 to v5.4.0 ([#340](https://github.com/MustardSeedNetworks/foundation/issues/340)) ([397beff](https://github.com/MustardSeedNetworks/foundation/commit/397beff9a7da631b3653e54bc626595e0bc6f3d8))
+
+## [0.34.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.33.0...v0.34.0) (2026-12-07)
+
+
+### Features
+
+* **logsafe:** export the log-value sanitiser authlog uses ([#338](https://github.com/MustardSeedNetworks/foundation/issues/338)) ([75dd890](https://github.com/MustardSeedNetworks/foundation/commit/75dd89091c34167cd04b72d895a7088eaa3a9f4e)), closes [#337](https://github.com/MustardSeedNetworks/foundation/issues/337)
+
+## [0.33.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.32.1...v0.33.0) (2026-12-07)
+
+
+### Features
+
+* **truststore:** export RemoveUnrecorded for products that drive Install themselves ([#335](https://github.com/MustardSeedNetworks/foundation/issues/335)) ([31541fb](https://github.com/MustardSeedNetworks/foundation/commit/31541fb6bc74d5094521f81a5a2ff20fb3c68a5b))
+
+## [0.32.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.32.0...v0.32.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **truststore:** remove roots an unrecorded install-ca trusted ([#332](https://github.com/MustardSeedNetworks/foundation/issues/332)) ([c590a32](https://github.com/MustardSeedNetworks/foundation/commit/c590a325c3c96efa0a3fe90dfbfcffd4fae6a204)), closes [#331](https://github.com/MustardSeedNetworks/foundation/issues/331)
+
+## [0.32.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.31.1...v0.32.0) (2026-12-07)
+
+
+### Features
+
+* **truststore:** install-ca records exactly the bytes it trusts ([#329](https://github.com/MustardSeedNetworks/foundation/issues/329)) ([2901a27](https://github.com/MustardSeedNetworks/foundation/commit/2901a2780d51dd34a511fd80cc5e7ecf6439665b)), closes [#328](https://github.com/MustardSeedNetworks/foundation/issues/328)
+
+## [0.31.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.31.0...v0.31.1) (2026-12-07)
+
+
+### Documentation
+
+* **adr:** a sign-in lockout answers like a wrong password (ADR 0006 amendment) ([#326](https://github.com/MustardSeedNetworks/foundation/issues/326)) ([9e845c3](https://github.com/MustardSeedNetworks/foundation/commit/9e845c313c9b83a6f02b01a726a0ff498746fde8))
+
+## [0.31.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.30.0...v0.31.0) (2026-12-07)
+
+
+### Features
+
+* **truststore:** trust only the exact certificate the product generates for this host ([#322](https://github.com/MustardSeedNetworks/foundation/issues/322)) ([9bb2369](https://github.com/MustardSeedNetworks/foundation/commit/9bb2369e9555a3b2f46a1f390bab2de6a746a4f2)), closes [#308](https://github.com/MustardSeedNetworks/foundation/issues/308)
+
+## [0.30.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.29.5...v0.30.0) (2026-12-07)
+
+
+### Features
+
+* **truststore:** a root-only record of the certificate install-ca trusted ([#318](https://github.com/MustardSeedNetworks/foundation/issues/318)) ([5d9856f](https://github.com/MustardSeedNetworks/foundation/commit/5d9856fd8fa7eaccfd8fd2e097e57e96b2397ca3))
+
+## [0.29.5](https://github.com/MustardSeedNetworks/foundation/compare/v0.29.4...v0.29.5) (2026-12-07)
+
+
+### Bug Fixes
+
+* **httpserver:** judge the certificate Locator trusts, not the key beside it ([#315](https://github.com/MustardSeedNetworks/foundation/issues/315)) ([8682336](https://github.com/MustardSeedNetworks/foundation/commit/86823362e758a8df2efed78a5e4f9627b2e7bde4))
+
+## [0.29.4](https://github.com/MustardSeedNetworks/foundation/compare/v0.29.3...v0.29.4) (2026-12-07)
+
+
+### Miscellaneous
+
+* **deps:** update node.js to v26.14.0 ([#312](https://github.com/MustardSeedNetworks/foundation/issues/312)) ([06a594a](https://github.com/MustardSeedNetworks/foundation/commit/06a594a803f3ba3f32f22f2ba856cd6a211411e3))
+
+## [0.29.3](https://github.com/MustardSeedNetworks/foundation/compare/v0.29.2...v0.29.3) (2026-12-02)
+
+
+### Miscellaneous
+
+* **deps:** update github actions ([#310](https://github.com/MustardSeedNetworks/foundation/issues/310)) ([49c7e17](https://github.com/MustardSeedNetworks/foundation/commit/49c7e17d54141f2688400a1378c0f97624e3a6ba))
+
+## [0.29.2](https://github.com/MustardSeedNetworks/foundation/compare/v0.29.1...v0.29.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* **httpserver:** constrain the self-signed CA to its own names ([#306](https://github.com/MustardSeedNetworks/foundation/issues/306)) ([aa259f4](https://github.com/MustardSeedNetworks/foundation/commit/aa259f46a564a980007517b3ad78d766da7bde47)), closes [#305](https://github.com/MustardSeedNetworks/foundation/issues/305)
+
+## [0.29.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.29.0...v0.29.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **apierr:** keep the middleware's status in ErrorFunc and retract v0.28.0 ([#303](https://github.com/MustardSeedNetworks/foundation/issues/303)) ([77cb0da](https://github.com/MustardSeedNetworks/foundation/commit/77cb0da97ffa935afb3115ea8e66625f5fb2158f))
+
+## [0.29.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.28.1...v0.29.0) (2026-11-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* **apierr:** license.ErrLicenseInvalid is removed; rejections carry a reason-specific message instead.
+
+### Features
+
+* **apierr:** one actionable error shape, cause classifier and typed licence reasons ([#299](https://github.com/MustardSeedNetworks/foundation/issues/299)) ([7dcc24d](https://github.com/MustardSeedNetworks/foundation/commit/7dcc24ddc574f104e77d94b66670eede75cff028))
+
+## [0.28.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.28.0...v0.28.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **truststore:** never trust from cwd, install parsed bytes, exact uninstall ([#298](https://github.com/MustardSeedNetworks/foundation/issues/298)) ([b9ec656](https://github.com/MustardSeedNetworks/foundation/commit/b9ec6562518649867d1d0d320724505062a46e17)), closes [#297](https://github.com/MustardSeedNetworks/foundation/issues/297)
+
+## [0.28.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.27.2...v0.28.0) (2026-11-30)
+
+
+### Features
+
+* **truststore:** one install-ca core and installed-cert resolution for the fleet ([#295](https://github.com/MustardSeedNetworks/foundation/issues/295)) ([9f9e2ce](https://github.com/MustardSeedNetworks/foundation/commit/9f9e2cef15c72f6432f844115afa0fceaaeb0f5a))
+
+## [0.27.2](https://github.com/MustardSeedNetworks/foundation/compare/v0.27.1...v0.27.2) (2026-11-30)
+
+
+### Miscellaneous
+
+* release main ([#293](https://github.com/MustardSeedNetworks/foundation/issues/293)) ([440dce6](https://github.com/MustardSeedNetworks/foundation/commit/440dce6ca50d56db7a19e12ad49af83d3512eea0))
+
+## [0.27.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.27.0...v0.27.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/sigstore/sigstore-go to v1.4.1 ([#286](https://github.com/MustardSeedNetworks/foundation/issues/286)) ([2ecdbbd](https://github.com/MustardSeedNetworks/foundation/commit/2ecdbbd3e7e53c868aa06ea4f50817ab4d667ff7))
+
+## [0.27.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.26.0...v0.27.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* **recovery:** Recover(ctx, token, apply) and Apply func(ctx) error; the password hash is no longer a parameter.
+
+### Features
+
+* **recovery:** check the token before the password is hashed ([#282](https://github.com/MustardSeedNetworks/foundation/issues/282)) ([8fd49a7](https://github.com/MustardSeedNetworks/foundation/commit/8fd49a726ef33b0cbc18de3f064dc4eb108bee44))
+
+## [0.26.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.25.0...v0.26.0) (2026-11-29)
+
+
+### Features
+
+* **lockout:** bound setup and recovery hashing with the login caps ([#280](https://github.com/MustardSeedNetworks/foundation/issues/280)) ([1836442](https://github.com/MustardSeedNetworks/foundation/commit/1836442bfb73871e41200b3d7a75506bd9938aa8))
+
+## [0.25.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.24.0...v0.25.0) (2026-11-29)
+
+
+### Features
+
+* **recovery:** report the outstanding recovery token ([#277](https://github.com/MustardSeedNetworks/foundation/issues/277)) ([bbeea63](https://github.com/MustardSeedNetworks/foundation/commit/bbeea635e8f551f2a113fccfb9bc24ee1cdbdce0))
+
+## [0.24.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.23.0...v0.24.0) (2026-11-28)
+
+
+### Features
+
+* **recovery:** root-only token that resets a password and clears second factors ([#274](https://github.com/MustardSeedNetworks/foundation/issues/274)) ([f8832a4](https://github.com/MustardSeedNetworks/foundation/commit/f8832a43a57f3d45373ae99e734dc91cc1ebc30b))
+
+## [0.23.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.22.0...v0.23.0) (2026-11-28)
+
+
+### Features
+
+* **setupcode:** one-time first-run setup code and headless password helpers ([#272](https://github.com/MustardSeedNetworks/foundation/issues/272)) ([b499986](https://github.com/MustardSeedNetworks/foundation/commit/b4999861f561cb1d95a5cee73a7ba91888a8b26e))
+
+## [0.22.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.21.0...v0.22.0) (2026-11-28)
+
+
+### Features
+
+* **passwordpolicy:** one password policy check shared by every product ([#263](https://github.com/MustardSeedNetworks/foundation/issues/263)) ([272c27b](https://github.com/MustardSeedNetworks/foundation/commit/272c27b5fa1eb2e554c3b11163a386cbbeb8bddb))
+
+## [0.21.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.20.0...v0.21.0) (2026-11-28)
+
+
+### Features
+
+* **authlog:** add the shared auth.forbidden emitter ([#260](https://github.com/MustardSeedNetworks/foundation/issues/260)) ([753bd3b](https://github.com/MustardSeedNetworks/foundation/commit/753bd3bde3490e4cd86937aa601b6c699bc831d2))
+
+## [0.20.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.19.0...v0.20.0) (2026-11-28)
+
+
+### Features
+
+* **totp:** add RFC 6238 TOTP with replay protection over credstore ([#266](https://github.com/MustardSeedNetworks/foundation/issues/266)) ([5d8a87b](https://github.com/MustardSeedNetworks/foundation/commit/5d8a87b1fca8a3fc3facb6ad5f98c9105f09bf5c))
+
+## [0.19.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.18.0...v0.19.0) (2026-11-28)
+
+
+### Features
+
+* **session:** add the shared session with rotating refresh tokens ([#264](https://github.com/MustardSeedNetworks/foundation/issues/264)) ([60a0588](https://github.com/MustardSeedNetworks/foundation/commit/60a0588453ad36e3a80f81065ad06905cdf1cdba))
+
+## [0.18.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.17.0...v0.18.0) (2026-11-28)
+
+
+### Features
+
+* **lockout:** add the shared login lockout and verify gate ([#262](https://github.com/MustardSeedNetworks/foundation/issues/262)) ([7b4998d](https://github.com/MustardSeedNetworks/foundation/commit/7b4998d5cd12dc19acba5555686c4565680e6b00))
+
+## [0.17.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.16.3...v0.17.0) (2026-11-28)
+
+
+### Features
+
+* **credstore:** add the encrypted credential store (ADR 0005) ([#256](https://github.com/MustardSeedNetworks/foundation/issues/256)) ([95a2b79](https://github.com/MustardSeedNetworks/foundation/commit/95a2b790be8594186030c96f8ee9172fb01affbd))
+
+## [0.16.3](https://github.com/MustardSeedNetworks/foundation/compare/v0.16.2...v0.16.3) (2026-11-28)
+
+
+### Documentation
+
+* **adr:** record the encrypted credential store decision (ADR 0005) ([#250](https://github.com/MustardSeedNetworks/foundation/issues/250)) ([dc3b6e0](https://github.com/MustardSeedNetworks/foundation/commit/dc3b6e0d45a35beab468292386b598117bb906f5))
+
+## [0.16.2](https://github.com/MustardSeedNetworks/foundation/compare/v0.16.1...v0.16.2) (2026-11-28)
+
+
+### Miscellaneous
+
+* **deps:** update amannn/action-semantic-pull-request action to v6.1.3 ([#247](https://github.com/MustardSeedNetworks/foundation/issues/247)) ([d63c427](https://github.com/MustardSeedNetworks/foundation/commit/d63c427d5fe8626eae37b3a4e420afa566d4fc60))
+
+## [0.16.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.16.0...v0.16.1) (2026-11-27)
+
+
+### Bug Fixes
+
+* **securedir:** own Windows directories as Administrators when elevated ([#244](https://github.com/MustardSeedNetworks/foundation/issues/244)) ([652485b](https://github.com/MustardSeedNetworks/foundation/commit/652485bc168d3dc6ad4474ad9840798237c822d8)), closes [#243](https://github.com/MustardSeedNetworks/foundation/issues/243)
+
+## [0.16.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.15.6...v0.16.0) (2026-11-27)
+
+
+### Features
+
+* **password:** add a test-only work factor ([#242](https://github.com/MustardSeedNetworks/foundation/issues/242)) ([4b589d0](https://github.com/MustardSeedNetworks/foundation/commit/4b589d016513b17fe704237ce97ba60bd371cf9f)), closes [#241](https://github.com/MustardSeedNetworks/foundation/issues/241)
+
+## [0.15.6](https://github.com/MustardSeedNetworks/foundation/compare/v0.15.5...v0.15.6) (2026-11-27)
+
+
+### Bug Fixes
+
+* **httpserver:** resolve an empty or relative CertDir against the working directory ([#239](https://github.com/MustardSeedNetworks/foundation/issues/239)) ([14c6f1f](https://github.com/MustardSeedNetworks/foundation/commit/14c6f1f06e79f5d1f14efa80c0f37ae5225b2ae7)), closes [#225](https://github.com/MustardSeedNetworks/foundation/issues/225)
+
+## [0.15.5](https://github.com/MustardSeedNetworks/foundation/compare/v0.15.4...v0.15.5) (2026-11-27)
+
+
+### Miscellaneous
+
+* **deps:** update github/codeql-action action to v4.39.4 ([#237](https://github.com/MustardSeedNetworks/foundation/issues/237)) ([1533ff9](https://github.com/MustardSeedNetworks/foundation/commit/1533ff9d86839fd810f0cea8d5ff2ee60b4e9d31))
+
+## [0.15.4](https://github.com/MustardSeedNetworks/foundation/compare/v0.15.3...v0.15.4) (2026-11-26)
+
+
+### Miscellaneous
+
+* **deps:** update ossf/scorecard-action action to v2.6.0 ([#235](https://github.com/MustardSeedNetworks/foundation/issues/235)) ([13c4f56](https://github.com/MustardSeedNetworks/foundation/commit/13c4f5684d3958333ab99fb19ee2cf954ad6ee65))
+
+## [0.15.3](https://github.com/MustardSeedNetworks/foundation/compare/v0.15.2...v0.15.3) (2026-11-26)
+
+
+### Miscellaneous
+
+* **deps:** update actions/create-github-app-token action to v3.4.0 ([#233](https://github.com/MustardSeedNetworks/foundation/issues/233)) ([b0ac14c](https://github.com/MustardSeedNetworks/foundation/commit/b0ac14cd4de29fbc9470de8a616a1b297d34b34a))
+
+## [0.15.2](https://github.com/MustardSeedNetworks/foundation/compare/v0.15.1...v0.15.2) (2026-11-25)
+
+
+### Miscellaneous
+
+* release main ([#231](https://github.com/MustardSeedNetworks/foundation/issues/231)) ([87eb8af](https://github.com/MustardSeedNetworks/foundation/commit/87eb8afbf3b63806a08ccecf5b069621faac8bc5))
+
+## [0.15.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.15.0...v0.15.1) (2026-11-24)
+
+
+### Miscellaneous
+
+* **deps:** update actions/setup-go action to v7.1.0 ([#228](https://github.com/MustardSeedNetworks/foundation/issues/228)) ([6ce53aa](https://github.com/MustardSeedNetworks/foundation/commit/6ce53aab59c1cab992c6101f47301870c6fead3f))
+
 ## [0.15.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.14.14...v0.15.0) (2026-11-22)
 
 

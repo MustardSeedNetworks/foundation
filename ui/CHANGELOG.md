@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.4.0](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.3.1...auth-ui-v0.4.0) (2026-12-08)
+
+
+### Features
+
+* **apierr:** per-input details and a log scrubber hook (ADR 0006 amendment) ([#343](https://github.com/MustardSeedNetworks/foundation/issues/343)) ([9f1e0c7](https://github.com/MustardSeedNetworks/foundation/commit/9f1e0c73515b9e85128a29b0680ac9ee17c01a08))
+
+## [0.3.1](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.3.0...auth-ui-v0.3.1) (2026-12-07)
+
+
+### Miscellaneous
+
+* **deps:** update node.js to v26.14.0 ([#312](https://github.com/MustardSeedNetworks/foundation/issues/312)) ([06a594a](https://github.com/MustardSeedNetworks/foundation/commit/06a594a803f3ba3f32f22f2ba856cd6a211411e3))
+
+## [0.3.0](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.2.7...auth-ui-v0.3.0) (2026-11-30)
+
+
+### Features
+
+* **ui:** normalise every product's error shape with toApiError ([#292](https://github.com/MustardSeedNetworks/foundation/issues/292)) ([ecca512](https://github.com/MustardSeedNetworks/foundation/commit/ecca5125ddff258ac6e8eec705a513e7b6b9e24f))
+
+## [0.2.7](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.2.6...auth-ui-v0.2.7) (2026-11-25)
+
+
+### Miscellaneous
+
+* **deps:** update npm to v12.2.3 ([#230](https://github.com/MustardSeedNetworks/foundation/issues/230)) ([caf8d8c](https://github.com/MustardSeedNetworks/foundation/commit/caf8d8cdf8bf9702171d3cd6306572d6be91452f))
+
 ## [0.2.6](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.2.5...auth-ui-v0.2.6) (2026-11-17)
 
 

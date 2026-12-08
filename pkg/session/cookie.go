@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: BUSL-1.1
+
+package session
+
+import (
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
+)
+
+// SetCookies sends the session cookies. Secure, HttpOnly and SameSite=Strict
+// are fixed: the fleet serves HTTPS only, so no auth flow runs over plain
+// HTTP, and none of the three is a knob.
+func (m *Manager) SetCookies(w http.ResponseWriter, t Tokens) {
+	http.SetCookie(w, m.cookie("access", t.Access, t.AccessExpires))
+	http.SetCookie(w, m.cookie("refresh", t.Refresh, t.RefreshExpires))
+}
+
+// ClearCookies expires both session cookies.
+func (m *Manager) ClearCookies(w http.ResponseWriter) {
+	http.SetCookie(w, m.cookie("access", "", time.Unix(0, 0)))
+	http.SetCookie(w, m.cookie("refresh", "", time.Unix(0, 0)))
+}
+
+func (m *Manager) cookie(kind, value string, expires time.Time) *http.Cookie {
+	c := &http.Cookie{
+		Name:     m.cfg.CookiePrefix + "_" + kind,
+		Value:    value,
+		Path:     "/",
+		Secure:   true,
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+	}
+	if value == "" {
+		c.MaxAge = -1
+	} else {
+		c.Expires = expires
+		c.MaxAge = max(int(expires.Sub(m.now()).Seconds()), 1)
+	}
+	return c
+}
+
+// AccessToken returns the request's access token: the cookie first, then an
+// Authorization bearer for API clients.
+func (m *Manager) AccessToken(r *http.Request) (string, bool) {
+	if c, err := r.Cookie(m.cfg.CookiePrefix + "_access"); err == nil && c.Value != "" {
+		return c.Value, true
+	}
+	if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok && token != "" {
+		return token, true
+	}
+	return "", false
+}
+
+// RefreshToken returns the request's refresh token cookie.
+func (m *Manager) RefreshToken(r *http.Request) (string, bool) {
+	c, err := r.Cookie(m.cfg.CookiePrefix + "_refresh")
+	if err != nil || c.Value == "" {
+		return "", false
+	}
+	return c.Value, true
+}
+
+// CSRFKey is the csrf.SessionKeyFunc for this manager's requests: the CSRF
+// session key is sha256 of the access token, however it arrived. Use it with
+// csrf.ProtectKeyed and for the endpoint that hands out CSRF tokens. A refresh
+// replaces the access token, so the UI fetches a new CSRF token after one.
+func (m *Manager) CSRFKey(r *http.Request) (string, bool) {
+	token, ok := m.AccessToken(r)
+	if !ok {
+		return "", false
+	}
+	return csrf.SessionKey(token), true
+}
+
+// Logout ends the session named by the request's access or refresh token and
+// clears the cookies. It returns the account the session belonged to, empty
+// when the request named no live session; the cookies are cleared either way.
+func (m *Manager) Logout(w http.ResponseWriter, r *http.Request) string {
+	defer m.ClearCookies(w)
+	if access, ok := m.AccessToken(r); ok {
+		if c, err := m.parse(access, false); err == nil {
+			return m.revokeFor(c.SessionID)
+		}
+	}
+	if refresh, ok := m.RefreshToken(r); ok {
+		m.mu.Lock()
+		id := m.refresh[hashToken(refresh)]
+		m.mu.Unlock()
+		return m.revokeFor(id)
+	}
+	return ""
+}
+
+func (m *Manager) revokeFor(sessionID string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s := m.sessions[sessionID]
+	if s == nil {
+		return ""
+	}
+	m.endLocked(s)
+	return s.username
+}

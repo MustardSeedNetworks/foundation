@@ -45,8 +45,12 @@ type ActivationState struct {
 
 // ActivationResult contains the result of an activation attempt.
 type ActivationResult struct {
-	Success       bool   `json:"success"`
-	Message       string `json:"message"`
+	Success bool   `json:"success"`
+	Message string `json:"message"`
+	// Reason and Hint are set when a key was rejected: the typed reason and
+	// the operator's next step.
+	Reason        Reason `json:"reason,omitempty"`
+	Hint          string `json:"hint,omitempty"`
 	Tier          int    `json:"tier,omitempty"`
 	DaysRemaining int    `json:"daysRemaining,omitempty"`
 	IsTrialMode   bool   `json:"isTrialMode"`
@@ -295,7 +299,9 @@ func (m *Manager) StartTrial() *ActivationResult {
 	if m.state != nil && m.state.LicenseKey != "" {
 		return &ActivationResult{
 			Success: false,
-			Message: "This license has expired; enter a current license key rather than starting a trial.",
+			Message: "This license has expired; a trial cannot replace it.",
+			Reason:  ReasonExpired,
+			Hint:    ReasonExpired.Hint(),
 			Tier:    tierInvalid,
 		}
 	}
@@ -362,6 +368,8 @@ func (m *Manager) Activate(licenseKey string) *ActivationResult {
 		return &ActivationResult{
 			Success: false,
 			Message: info.ErrorMsg,
+			Reason:  info.Reason,
+			Hint:    info.Hint,
 			Tier:    tierInvalid,
 		}
 	}
@@ -480,7 +488,9 @@ func (m *Manager) loadState() (LoadStatus, error) {
 
 	decrypted, decryptErr := m.decrypt(data)
 	if decryptErr != nil {
-		return StatusMalformed, fmt.Errorf("failed to decrypt license: %w", decryptErr)
+		return StatusMalformed, reject(ReasonWrongDevice,
+			fmt.Sprintf("The saved activation in %s cannot be opened on this device: it was activated on a different machine, or the file is damaged.", licensePath),
+			fmt.Errorf("decrypt license state: %w", decryptErr))
 	}
 
 	state := &ActivationState{}
