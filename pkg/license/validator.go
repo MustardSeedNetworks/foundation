@@ -4,31 +4,15 @@ package license
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
 )
 
-const (
-	// tierInvalid is the sentinel Info.Tier value before/on validation
-	// failure. Not exported: each product names its own tiers.
-	tierInvalid = -1
-
-	errProductCodeMismatch = "Product code mismatch for tier"
-	// ErrLicenseInvalid is the generic rejection message. Validation failures
-	// deliberately do not distinguish "bad signature" from "tampered payload"
-	// to a caller — both mean the same thing: not a genuine license.
-	ErrLicenseInvalid = "License key is not valid"
-)
-
-// Reasons a token is not authentic for this product. They are not exported:
-// callers get the generic ErrLicenseInvalid message, and only this package
-// needs to tell the cases apart.
-var (
-	errWrongProduct = errors.New("license token names another product")
-	errUnknownTier  = errors.New("license tier is not recognized by this product")
-	errCodeMismatch = errors.New("product code does not match the token's tier")
-)
+// tierInvalid is the sentinel Info.Tier value before/on validation failure.
+// Not exported: each product names its own tiers.
+const tierInvalid = -1
 
 // Info contains parsed license information.
 type Info struct {
@@ -43,7 +27,11 @@ type Info struct {
 	DeviceHash  string    `json:"deviceHash,omitempty"`
 	MaxDevices  int       `json:"maxDevices"`
 	Features    []string  `json:"features"`
-	ErrorMsg    string    `json:"error,omitempty"`
+	// ErrorMsg says why the key was not accepted, Reason is the machine form
+	// and Hint the operator's next step; all three are empty when Valid.
+	ErrorMsg string `json:"error,omitempty"`
+	Reason   Reason `json:"reason,omitempty"`
+	Hint     string `json:"hint,omitempty"`
 }
 
 // Validate verifies a signed token and maps it to product feature data via
@@ -57,7 +45,7 @@ func (v *Verifier) Validate(key string) *Info {
 		return info
 	}
 	if !info.ExpiresAt.IsZero() && time.Now().After(info.ExpiresAt) {
-		info.ErrorMsg = "License has expired"
+		info, _ = info.rejected(rejectExpired(info.ExpiresAt))
 		return info
 	}
 	info.Valid = true
@@ -71,8 +59,8 @@ func (v *Verifier) Validate(key string) *Info {
 // run out is a known file with a known meaning, while one that was never
 // signed is a forgery. Only the second must fail closed.
 //
-// A non-nil error means the token is not authentic for this product; info
-// carries the operator-facing reason and is safe to return as-is.
+// A non-nil error is a *RejectError: the token is not authentic for this
+// product, and info carries the same reason, message and hint.
 func (v *Verifier) verify(key string) (*Info, error) {
 	info := &Info{
 		Key:        strings.TrimSpace(key),
@@ -83,14 +71,18 @@ func (v *Verifier) verify(key string) (*Info, error) {
 
 	payload, err := v.parseAndVerify(key)
 	if err != nil {
-		info.ErrorMsg = ErrLicenseInvalid
-		return info, err
+		var rej *RejectError
+		if !errors.As(err, &rej) {
+			rej = rejectMalformed(err)
+		}
+		return info.rejected(rej)
 	}
 
 	// A correctly signed token for a different product must not validate here.
 	if payload.Product != v.policy.ProductName {
-		info.ErrorMsg = ErrLicenseInvalid
-		return info, errWrongProduct
+		return info.rejected(reject(ReasonWrongProduct,
+			fmt.Sprintf("This license key is for %s, not %s.", payload.Product, v.policy.ProductName),
+			errWrongProduct))
 	}
 
 	info.ProductCode = payload.Code
@@ -102,15 +94,16 @@ func (v *Verifier) verify(key string) (*Info, error) {
 	// the token.
 	features, expectedCode, ok := v.policy.FeaturesForTier(payload.Tier)
 	if !ok {
-		info.ErrorMsg = "Invalid license tier"
-		return info, errUnknownTier
+		return info.rejected(reject(ReasonUnknownTier,
+			fmt.Sprintf("This version of %s does not recognize the license key's tier (%d).", v.policy.ProductName, payload.Tier),
+			errUnknownTier))
 	}
 	info.Tier = payload.Tier
 	info.Features = features
 
 	if payload.Code != expectedCode {
-		info.ErrorMsg = errProductCodeMismatch
-		return info, errCodeMismatch
+		return info.rejected(reject(ReasonCodeMismatch,
+			"The license key's product code does not match its tier.", errCodeMismatch))
 	}
 
 	if payload.MaxDevices > 0 {
@@ -120,6 +113,21 @@ func (v *Verifier) verify(key string) (*Info, error) {
 		info.ExpiresAt = time.Unix(payload.ExpiresAt, 0).UTC()
 	}
 	return info, nil
+}
+
+// Internal causes kept on a RejectError for logs and tests.
+var (
+	errWrongProduct = errors.New("license token names another product")
+	errUnknownTier  = errors.New("license tier is not recognized by this product")
+	errCodeMismatch = errors.New("product code does not match the token's tier")
+)
+
+// rejected records r on info and returns both, so a rejection is one line.
+func (li *Info) rejected(r *RejectError) (*Info, error) {
+	li.ErrorMsg = r.Message
+	li.Reason = r.Reason
+	li.Hint = r.Hint()
+	return li, r
 }
 
 // FormatKey returns a signed token for display. Tokens are already

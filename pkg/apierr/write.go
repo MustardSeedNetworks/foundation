@@ -1,0 +1,249 @@
+// SPDX-License-Identifier: BUSL-1.1
+
+package apierr
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"log/slog"
+	"math"
+	"net/http"
+	"net/url"
+	"strconv"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
+)
+
+// The operator-facing text for a failure that is not an *Error. It says only
+// that the fault is the product's, never the raw error, which names paths,
+// addresses and internals that are the log's business.
+const (
+	internalMessage = "The action failed on an internal fault."
+	internalHint    = "Retry once. If it fails again, report it with the request ID; the service log has the cause under request_id="
+)
+
+// Body is the JSON a failed request returns. Field names are the fleet wire
+// contract (ADR-0006); the TypeScript side is foundation ui's toApiError.
+type Body struct {
+	Code       Code     `json:"code"`
+	Message    string   `json:"message"`
+	Hint       string   `json:"hint,omitempty"`
+	Field      string   `json:"field,omitempty"`
+	RequestID  string   `json:"requestId"`
+	RetryAfter int      `json:"retryAfter,omitempty"`
+	Details    []Detail `json:"details,omitempty"`
+}
+
+// Resolver logs and answers failures for one product. Scrub, when set,
+// rewrites every cause before it is logged: a cause can quote configuration
+// values (an SNMP community, a token), and the product knows which. The
+// package-level [Resolve], [Write] and [ErrorFunc] are a Resolver with no
+// scrubber.
+type Resolver struct {
+	Logger *slog.Logger
+	Scrub  func(string) string
+}
+
+// Resolve turns any error into the *Error an operator is shown, logging the
+// underlying cause with the request ID. An error that is not an *Error is an
+// internal fault: it is logged in full and replaced by a generic message, so
+// the raw text never reaches a client.
+//
+// It is the one place a failure is logged, so a handler that returns through
+// [Write] or a Connect interceptor that calls Resolve never needs its own log
+// line, and never loses the cause by forgetting one.
+func Resolve(ctx context.Context, logger *slog.Logger, err error) (*Error, string) {
+	return Resolver{Logger: logger}.Resolve(ctx, err)
+}
+
+// Resolve is [Resolve] with r's scrubber applied to the logged cause.
+func (r Resolver) Resolve(ctx context.Context, err error) (*Error, string) {
+	logger := r.Logger
+	id := requestID(ctx)
+	e, ok := As(err)
+	if !ok || !e.Code.Valid() {
+		code := Internal
+		if ok {
+			code = e.Code
+		}
+		logger.ErrorContext(ctx, "action failed",
+			"code", string(Internal),
+			"invalid_code", string(code),
+			"request_id", id,
+			"error", r.scrubbed(err),
+		)
+		return &Error{Code: Internal, Message: internalMessage, Hint: internalHint + id, cause: err}, id
+	}
+	level := slog.LevelWarn
+	if e.Code.HTTPStatus() >= http.StatusInternalServerError {
+		level = slog.LevelError
+	}
+	attrs := []any{
+		"code", string(e.Code),
+		"message", e.Message,
+		"request_id", id,
+	}
+	if e.Field != "" {
+		attrs = append(attrs, "field", e.Field)
+	}
+	if e.cause != nil {
+		attrs = append(attrs, "error", r.scrubbed(e.cause))
+	}
+	logger.Log(ctx, level, "action failed", attrs...)
+	return e, id
+}
+
+// scrubbed is what the log may say about err: its text through r.Scrub, or
+// err itself when there is no scrubber.
+func (r Resolver) scrubbed(err error) any {
+	if r.Scrub == nil {
+		return err
+	}
+	return r.Scrub(err.Error())
+}
+
+// Write logs err's cause and writes the JSON error body with the status its
+// code maps to. It sets Retry-After when the error advises a retry delay.
+func Write(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err error) {
+	Resolver{Logger: logger}.Write(w, r, err)
+}
+
+// Write is [Write] with r's scrubber applied to the logged cause.
+func (r Resolver) Write(w http.ResponseWriter, req *http.Request, err error) {
+	e, id := r.Resolve(req.Context(), err)
+	writeBody(w, e, id, e.Code.HTTPStatus())
+}
+
+func writeBody(w http.ResponseWriter, e *Error, id string, status int) {
+	body := e.body(id)
+	h := w.Header()
+	h.Set("Content-Type", "application/json; charset=utf-8")
+	h.Set("Cache-Control", "no-store")
+	if h.Get(route.RequestIDHeader) == "" {
+		h.Set(route.RequestIDHeader, id)
+	}
+	if body.RetryAfter > 0 {
+		h.Set("Retry-After", strconv.Itoa(body.RetryAfter))
+	}
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+// ErrorFunc adapts [Write] to the registrar and CSRF envelope hook
+// (route.ErrorFunc / csrf.ErrorFunc), so method-gate, panic and CSRF responses
+// use the same shape as handler errors. The status the middleware chose is
+// written unchanged (a 405 stays a 405, with its Allow header); the body's code
+// is the closed-set member for that status, and the middleware's own code
+// string is kept in the log.
+func ErrorFunc(logger *slog.Logger) func(w http.ResponseWriter, r *http.Request, status int, code, message string) {
+	return Resolver{Logger: logger}.ErrorFunc()
+}
+
+// ErrorFunc is [ErrorFunc] with r's scrubber applied to the logged cause.
+func (res Resolver) ErrorFunc() func(w http.ResponseWriter, r *http.Request, status int, code, message string) {
+	return func(w http.ResponseWriter, r *http.Request, status int, code, message string) {
+		e := &Error{Code: codeForStatus(status), Message: message, Hint: hintForStatus(status)}
+		if code != "" {
+			e.cause = middlewareCode(code)
+		}
+		resolved, id := res.Resolve(r.Context(), e)
+		writeBody(w, resolved, id, status)
+	}
+}
+
+type middlewareCode string
+
+func (c middlewareCode) Error() string { return "middleware code " + string(c) }
+
+func codeForStatus(status int) Code {
+	switch status {
+	case http.StatusBadRequest, http.StatusMethodNotAllowed, http.StatusUnsupportedMediaType, http.StatusRequestEntityTooLarge:
+		return InvalidInput
+	case http.StatusUnauthorized:
+		return Unauthenticated
+	case http.StatusForbidden:
+		return PermissionDenied
+	case http.StatusNotFound:
+		return NotFound
+	case http.StatusConflict:
+		return Conflict
+	case http.StatusPreconditionFailed, http.StatusUnprocessableEntity:
+		return Precondition
+	case http.StatusTooManyRequests:
+		return RateLimited
+	case http.StatusBadGateway, http.StatusGatewayTimeout:
+		return Unreachable
+	case http.StatusServiceUnavailable:
+		return Unavailable
+	}
+	if status >= http.StatusBadRequest && status < http.StatusInternalServerError {
+		return InvalidInput
+	}
+	return Internal
+}
+
+func hintForStatus(status int) string {
+	switch status {
+	case http.StatusUnauthorized:
+		return "Sign in again, then retry."
+	case http.StatusForbidden:
+		return "Reload the page and retry; if it persists, sign in with an account whose role allows this action."
+	case http.StatusMethodNotAllowed:
+		return "Update the client: it called this endpoint with a method it does not accept."
+	case http.StatusTooManyRequests:
+		return "Wait, then retry."
+	}
+	return ""
+}
+
+// body is the wire form. RetryAfter is rounded up to whole seconds so a
+// sub-second advice is not sent as "retry now".
+func (e *Error) body(id string) Body {
+	b := Body{
+		Code: e.Code, Message: e.Message, Hint: e.Hint, Field: e.Field, RequestID: id,
+		Details: boundedDetails(e.Details),
+	}
+	if e.RetryAfter > 0 {
+		b.RetryAfter = int(math.Ceil(e.RetryAfter.Seconds()))
+	}
+	return b
+}
+
+// ConnectMetaKey is the Connect error-metadata header carrying the fields a
+// Connect error has no slot for (code, hint, field, request ID, retry advice,
+// details).
+const ConnectMetaKey = "Msn-Error"
+
+// ConnectMeta returns the [ConnectMetaKey] value for e: the JSON [Body]
+// without the message (the Connect error's own message carries it),
+// percent-encoded so any text survives as a header value. A browser decodes
+// it with JSON.parse(decodeURIComponent(value)).
+//
+// Trellis wraps a resolved error as:
+//
+//	e, id := apierr.Resolve(ctx, logger, err)
+//	ce := connect.NewError(connect.Code(e.Code.ConnectCode()), errors.New(e.Message))
+//	ce.Meta().Set(apierr.ConnectMetaKey, e.ConnectMeta(id))
+func (e *Error) ConnectMeta(requestID string) string {
+	b := e.body(requestID)
+	raw, _ := json.Marshal(struct {
+		Code       Code     `json:"code"`
+		Hint       string   `json:"hint,omitempty"`
+		Field      string   `json:"field,omitempty"`
+		RequestID  string   `json:"requestId"`
+		RetryAfter int      `json:"retryAfter,omitempty"`
+		Details    []Detail `json:"details,omitempty"`
+	}{b.Code, b.Hint, b.Field, b.RequestID, b.RetryAfter, b.Details})
+	return url.PathEscape(string(raw))
+}
+
+// requestID is the registrar's ID for the request, or a fresh one when the
+// request did not come through the registrar (a Connect handler mounted
+// elsewhere), so the operator always has an ID to quote.
+func requestID(ctx context.Context) string {
+	if id := route.RequestID(ctx); id != "" {
+		return id
+	}
+	return rand.Text()
+}
