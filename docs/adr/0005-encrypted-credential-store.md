@@ -217,6 +217,12 @@ single-instance lock so it cannot race a running daemon, and a decision on
 printing the password once. It is a later slice, listed below. Slice 1 only
 guarantees that the environment path no longer defeats persistence.
 
+**Update 2026-11-30:** that later slice has landed. Stem and trellis no longer
+read `STEM_AUTH_*` or `TRELLIS_AUTH_*`; an account is created only by the
+one-time setup code or `<product> setup --generate-password|--password-stdin`.
+The environment-seeding rule above described the interim release and no longer
+applies.
+
 ## Consequences
 
 - Stem's TOTP secret, passkeys, passkey user handle and counters survive restart
