@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.35.3](https://github.com/MustardSeedNetworks/foundation/compare/v0.35.2...v0.35.3) (2026-12-08)
+
+
+### Documentation
+
+* **adr:** note that design B removed env-var seeding (ADR 0005) ([#348](https://github.com/MustardSeedNetworks/foundation/issues/348)) ([dd71f47](https://github.com/MustardSeedNetworks/foundation/commit/dd71f471179652f51e4c7fed0a5604f2c36def15))
+
 ## [0.35.2](https://github.com/MustardSeedNetworks/foundation/compare/v0.35.1...v0.35.2) (2026-12-08)
 
 
