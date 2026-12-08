@@ -14,8 +14,11 @@ package apierr
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
+	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Code is the machine-readable class of a failure. The set is closed: a client
@@ -122,9 +125,29 @@ type Error struct {
 	// RetryAfter is how long a client should wait before retrying, for
 	// [RateLimited] and [Unavailable]. Zero means no advice.
 	RetryAfter time.Duration
+	// Details are the individual findings behind an input-class failure,
+	// one per offending field: a configuration that fails validation in
+	// three places says so three times rather than once. At most
+	// [MaxDetails] are sent.
+	Details []Detail
 
 	cause error
 }
+
+// Detail is one finding behind a failure: the input at fault, when there is
+// one, and why it is refused, in the operator's terms.
+type Detail struct {
+	Field  string `json:"field,omitempty"`
+	Reason string `json:"reason"`
+}
+
+// MaxDetails bounds the findings one failure carries, and maxDetailReason the
+// length of each, so a pathological input cannot make the answer unbounded.
+// The message says how many there were when the list is cut.
+const (
+	MaxDetails      = 50
+	maxDetailReason = 500
+)
 
 // New returns an Error with no underlying cause.
 func New(code Code, message, hint string) *Error {
@@ -155,6 +178,13 @@ func (e *Error) WithRetryAfter(d time.Duration) *Error {
 	return &c
 }
 
+// WithDetails returns a copy of e carrying these findings.
+func (e *Error) WithDetails(details ...Detail) *Error {
+	c := *e
+	c.Details = details
+	return &c
+}
+
 // WithCause returns a copy of e carrying cause for the log.
 func (e *Error) WithCause(cause error) *Error {
 	c := *e
@@ -163,12 +193,52 @@ func (e *Error) WithCause(cause error) *Error {
 }
 
 // Error renders the operator-facing text, suitable for a CLI: the message,
-// then the next step on its own line.
+// each finding on its own line, then the next step.
 func (e *Error) Error() string {
-	if e.Hint == "" {
-		return e.Message
+	var b strings.Builder
+	b.WriteString(e.Message)
+	for _, d := range boundedDetails(e.Details) {
+		b.WriteString("\n  - ")
+		if d.Field != "" {
+			b.WriteString(d.Field + ": ")
+		}
+		b.WriteString(d.Reason)
 	}
-	return e.Message + "\nNext step: " + e.Hint
+	if e.Hint != "" {
+		b.WriteString("\nNext step: " + e.Hint)
+	}
+	return b.String()
+}
+
+// boundedDetails is details cut to [MaxDetails] entries and each reason to
+// maxDetailReason bytes (at a rune boundary), with a last entry saying how
+// many more there were.
+func boundedDetails(details []Detail) []Detail {
+	if len(details) == 0 {
+		return nil
+	}
+	n := min(len(details), MaxDetails)
+	out := make([]Detail, 0, n+1)
+	for _, d := range details[:n] {
+		d.Reason = truncate(d.Reason, maxDetailReason)
+		d.Field = truncate(d.Field, maxDetailReason)
+		out = append(out, d)
+	}
+	if extra := len(details) - n; extra > 0 {
+		out = append(out, Detail{Reason: fmt.Sprintf("and %d more", extra)})
+	}
+	return out
+}
+
+func truncate(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+	cut := limit
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "…"
 }
 
 // Unwrap exposes the underlying cause to errors.Is and errors.As.
