@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.34.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.34.0...v0.34.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/golang-jwt/jwt/v5 to v5.4.0 ([#340](https://github.com/MustardSeedNetworks/foundation/issues/340)) ([397beff](https://github.com/MustardSeedNetworks/foundation/commit/397beff9a7da631b3653e54bc626595e0bc6f3d8))
+
 ## [0.34.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.33.0...v0.34.0) (2026-12-07)
 
 
