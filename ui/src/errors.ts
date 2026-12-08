@@ -19,11 +19,19 @@ export type ApiErrorCode =
   | 'network'
   | 'aborted';
 
+/** One finding behind a failure: the input at fault, when there is one, and why. */
+export interface ApiErrorDetail {
+  field?: string;
+  reason: string;
+}
+
 export interface ApiError {
   code: ApiErrorCode;
   message: string;
   hint?: string;
   field?: string;
+  /** One entry per offending input, when the server listed them. */
+  details?: readonly ApiErrorDetail[];
   requestId?: string;
   /** Seconds. */
   retryAfter?: number;
@@ -89,6 +97,7 @@ function make(
   const out: ApiError = { code, message };
   if (extra.hint !== undefined) out.hint = extra.hint;
   if (extra.field !== undefined) out.field = extra.field;
+  if (extra.details !== undefined) out.details = extra.details;
   if (extra.requestId !== undefined) out.requestId = extra.requestId;
   if (extra.retryAfter !== undefined) out.retryAfter = extra.retryAfter;
   if (extra.status !== undefined) out.status = extra.status;
@@ -118,6 +127,27 @@ function codeFromStatus(status: number): ApiErrorCode {
       return 'unavailable';
   }
   return status >= 400 && status < 500 ? 'invalid_input' : 'internal';
+}
+
+// The server bounds the list (apierr.MaxDetails); a client keeps the same
+// bound so a hostile or legacy body cannot flood the interface.
+const MAX_DETAILS = 51;
+
+/**
+ * Details as the server sent them: the fleet shape ({field?, reason}), or the
+ * legacy niac/seed shape ({field?, issue}). Anything else is dropped.
+ */
+function detailsFrom(value: unknown): ApiErrorDetail[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const out: ApiErrorDetail[] = [];
+  for (const entry of value.slice(0, MAX_DETAILS)) {
+    if (!isRecord(entry)) continue;
+    const reason = text(entry.reason) ?? text(entry.issue);
+    if (reason === undefined) continue;
+    const field = text(entry.field);
+    out.push(field === undefined ? { reason } : { field, reason });
+  }
+  return out.length > 0 ? out : undefined;
 }
 
 function retryAfterSeconds(value: unknown): number | undefined {
@@ -157,6 +187,8 @@ function fromConnect(err: ConnectLike): ApiError {
   const extra: Omit<ApiError, 'code' | 'message'> = {};
   const hint = text(meta.hint);
   const field = text(meta.field);
+  const details = detailsFrom(meta.details);
+  if (details !== undefined) extra.details = details;
   const requestId = text(meta.requestId);
   const retryAfter = retryAfterSeconds(meta.retryAfter);
   if (hint !== undefined) extra.hint = hint;
@@ -215,6 +247,8 @@ export function apiErrorFromBody(
   const extra: Omit<ApiError, 'code' | 'message'> = { status };
   const hint = text(record.hint) ?? text(record.details);
   const field = text(record.field);
+  const details = detailsFrom(record.details);
+  if (details !== undefined) extra.details = details;
   const retryAfter =
     retryAfterSeconds(record.retryAfter) ?? retryAfterSeconds(headers?.get('Retry-After'));
   if (hint !== undefined) extra.hint = hint;

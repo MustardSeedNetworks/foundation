@@ -26,12 +26,23 @@ const (
 // Body is the JSON a failed request returns. Field names are the fleet wire
 // contract (ADR-0006); the TypeScript side is foundation ui's toApiError.
 type Body struct {
-	Code       Code   `json:"code"`
-	Message    string `json:"message"`
-	Hint       string `json:"hint,omitempty"`
-	Field      string `json:"field,omitempty"`
-	RequestID  string `json:"requestId"`
-	RetryAfter int    `json:"retryAfter,omitempty"`
+	Code       Code     `json:"code"`
+	Message    string   `json:"message"`
+	Hint       string   `json:"hint,omitempty"`
+	Field      string   `json:"field,omitempty"`
+	RequestID  string   `json:"requestId"`
+	RetryAfter int      `json:"retryAfter,omitempty"`
+	Details    []Detail `json:"details,omitempty"`
+}
+
+// Resolver logs and answers failures for one product. Scrub, when set,
+// rewrites every cause before it is logged: a cause can quote configuration
+// values (an SNMP community, a token), and the product knows which. The
+// package-level [Resolve], [Write] and [ErrorFunc] are a Resolver with no
+// scrubber.
+type Resolver struct {
+	Logger *slog.Logger
+	Scrub  func(string) string
 }
 
 // Resolve turns any error into the *Error an operator is shown, logging the
@@ -43,6 +54,12 @@ type Body struct {
 // [Write] or a Connect interceptor that calls Resolve never needs its own log
 // line, and never loses the cause by forgetting one.
 func Resolve(ctx context.Context, logger *slog.Logger, err error) (*Error, string) {
+	return Resolver{Logger: logger}.Resolve(ctx, err)
+}
+
+// Resolve is [Resolve] with r's scrubber applied to the logged cause.
+func (r Resolver) Resolve(ctx context.Context, err error) (*Error, string) {
+	logger := r.Logger
 	id := requestID(ctx)
 	e, ok := As(err)
 	if !ok || !e.Code.Valid() {
@@ -54,7 +71,7 @@ func Resolve(ctx context.Context, logger *slog.Logger, err error) (*Error, strin
 			"code", string(Internal),
 			"invalid_code", string(code),
 			"request_id", id,
-			"error", err,
+			"error", r.scrubbed(err),
 		)
 		return &Error{Code: Internal, Message: internalMessage, Hint: internalHint + id, cause: err}, id
 	}
@@ -71,16 +88,30 @@ func Resolve(ctx context.Context, logger *slog.Logger, err error) (*Error, strin
 		attrs = append(attrs, "field", e.Field)
 	}
 	if e.cause != nil {
-		attrs = append(attrs, "error", e.cause)
+		attrs = append(attrs, "error", r.scrubbed(e.cause))
 	}
 	logger.Log(ctx, level, "action failed", attrs...)
 	return e, id
 }
 
+// scrubbed is what the log may say about err: its text through r.Scrub, or
+// err itself when there is no scrubber.
+func (r Resolver) scrubbed(err error) any {
+	if r.Scrub == nil {
+		return err
+	}
+	return r.Scrub(err.Error())
+}
+
 // Write logs err's cause and writes the JSON error body with the status its
 // code maps to. It sets Retry-After when the error advises a retry delay.
 func Write(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err error) {
-	e, id := Resolve(r.Context(), logger, err)
+	Resolver{Logger: logger}.Write(w, r, err)
+}
+
+// Write is [Write] with r's scrubber applied to the logged cause.
+func (r Resolver) Write(w http.ResponseWriter, req *http.Request, err error) {
+	e, id := r.Resolve(req.Context(), err)
 	writeBody(w, e, id, e.Code.HTTPStatus())
 }
 
@@ -106,12 +137,17 @@ func writeBody(w http.ResponseWriter, e *Error, id string, status int) {
 // is the closed-set member for that status, and the middleware's own code
 // string is kept in the log.
 func ErrorFunc(logger *slog.Logger) func(w http.ResponseWriter, r *http.Request, status int, code, message string) {
+	return Resolver{Logger: logger}.ErrorFunc()
+}
+
+// ErrorFunc is [ErrorFunc] with r's scrubber applied to the logged cause.
+func (res Resolver) ErrorFunc() func(w http.ResponseWriter, r *http.Request, status int, code, message string) {
 	return func(w http.ResponseWriter, r *http.Request, status int, code, message string) {
 		e := &Error{Code: codeForStatus(status), Message: message, Hint: hintForStatus(status)}
 		if code != "" {
 			e.cause = middlewareCode(code)
 		}
-		resolved, id := Resolve(r.Context(), logger, e)
+		resolved, id := res.Resolve(r.Context(), e)
 		writeBody(w, resolved, id, status)
 	}
 }
@@ -164,7 +200,10 @@ func hintForStatus(status int) string {
 // body is the wire form. RetryAfter is rounded up to whole seconds so a
 // sub-second advice is not sent as "retry now".
 func (e *Error) body(id string) Body {
-	b := Body{Code: e.Code, Message: e.Message, Hint: e.Hint, Field: e.Field, RequestID: id}
+	b := Body{
+		Code: e.Code, Message: e.Message, Hint: e.Hint, Field: e.Field, RequestID: id,
+		Details: boundedDetails(e.Details),
+	}
 	if e.RetryAfter > 0 {
 		b.RetryAfter = int(math.Ceil(e.RetryAfter.Seconds()))
 	}
@@ -172,7 +211,8 @@ func (e *Error) body(id string) Body {
 }
 
 // ConnectMetaKey is the Connect error-metadata header carrying the fields a
-// Connect error has no slot for (code, hint, field, request ID, retry advice).
+// Connect error has no slot for (code, hint, field, request ID, retry advice,
+// details).
 const ConnectMetaKey = "Msn-Error"
 
 // ConnectMeta returns the [ConnectMetaKey] value for e: the JSON [Body]
@@ -188,12 +228,13 @@ const ConnectMetaKey = "Msn-Error"
 func (e *Error) ConnectMeta(requestID string) string {
 	b := e.body(requestID)
 	raw, _ := json.Marshal(struct {
-		Code       Code   `json:"code"`
-		Hint       string `json:"hint,omitempty"`
-		Field      string `json:"field,omitempty"`
-		RequestID  string `json:"requestId"`
-		RetryAfter int    `json:"retryAfter,omitempty"`
-	}{b.Code, b.Hint, b.Field, b.RequestID, b.RetryAfter})
+		Code       Code     `json:"code"`
+		Hint       string   `json:"hint,omitempty"`
+		Field      string   `json:"field,omitempty"`
+		RequestID  string   `json:"requestId"`
+		RetryAfter int      `json:"retryAfter,omitempty"`
+		Details    []Detail `json:"details,omitempty"`
+	}{b.Code, b.Hint, b.Field, b.RequestID, b.RetryAfter, b.Details})
 	return url.PathEscape(string(raw))
 }
 

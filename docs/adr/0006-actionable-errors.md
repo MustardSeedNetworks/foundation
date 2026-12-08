@@ -1,7 +1,7 @@
 # ADR 0006 — Actionable errors: one shape, logged at the write site
 
 **Status:** Amended
-**Date:** 2026-11-30 (amended 2026-12-07: lockout answer)
+**Date:** 2026-11-30 (amended 2026-12-07: lockout answer; amended 2026-12-08: details, log scrubber)
 
 ## Context
 
@@ -34,13 +34,21 @@ Each product has its own envelope: seed `{error, code, details}`, stem
 
 One wire shape, one closed code set, and one place that logs.
 
-**Shape.** `{code, message, hint, field?, requestId, retryAfter?}`:
+**Shape.** `{code, message, hint, field?, requestId, retryAfter?, details?}`:
 
 - `message` says what happened and why.
 - `hint` gives the next step, with the exact command in backticks when one
   exists.
 - `requestId` matches the `X-Request-ID` header and the `request_id` field of
   the log line that holds the cause.
+- `details` (amended 2026-12-08) lists the individual findings behind an
+  input-class failure, one `{field?, reason}` per offending input: a
+  configuration refused in three places says so three times. A single
+  `field` cannot carry a validation report, and collapsing one into
+  `message` loses which input to fix. The list is bounded
+  (`apierr.MaxDetails` entries, each reason cut at 500 bytes, and a last
+  entry "and N more"), travels in the Connect `Msn-Error` metadata too, and
+  `toApiError` reads it, including the legacy `{field, issue}` entries.
 
 **Code set** (`pkg/apierr`). Each code maps to one HTTP status and one Connect
 code:
@@ -81,6 +89,13 @@ code:
   through `apierr.Write`; a trellis Connect interceptor calls it directly.
 - 4xx failures log at warn and 5xx at error. Each line carries the code, the
   request ID and the cause.
+- **Scrubbing the cause** (amended 2026-12-08). A cause can quote
+  configuration values a product knows to be secret (an SNMP community, a
+  token). A product writes through an `apierr.Resolver` whose `Scrub` hook
+  rewrites every cause before it is logged (for example `support.ScrubText`
+  with the loaded configuration's secrets), rather than scrubbing by hand at
+  each call site. The package-level `Resolve`, `Write` and `ErrorFunc` are a
+  Resolver with no scrubber.
 - An error that is not an `*apierr.Error` becomes `internal`. The client gets
   a generic message plus the request ID, so raw error text, which names
   paths, addresses and internals, never reaches it.

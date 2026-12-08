@@ -381,3 +381,53 @@ describe('responseToApiError', () => {
     expect(got.status).toBe(500);
   });
 });
+
+describe('details: one entry per offending input', () => {
+  test('reads the fleet shape {field?, reason}', () => {
+    expect(
+      apiErrorFromBody(400, {
+        code: 'config_invalid',
+        message: 'The configuration is invalid.',
+        hint: 'Fix the fields listed.',
+        details: [
+          { field: 'devices[0].mac', reason: 'duplicate MAC address' },
+          { reason: 'no devices' },
+        ],
+        requestId: 'R1',
+      }),
+    ).toEqual({
+      code: 'config_invalid',
+      message: 'The configuration is invalid.',
+      hint: 'Fix the fields listed.',
+      details: [
+        { field: 'devices[0].mac', reason: 'duplicate MAC address' },
+        { reason: 'no devices' },
+      ],
+      requestId: 'R1',
+      status: 400,
+    });
+  });
+
+  test('reads the legacy {field, issue} entries and drops anything unreadable', () => {
+    const err = apiErrorFromBody(422, {
+      error: 'config_invalid',
+      message: 'Invalid.',
+      details: [{ field: 'interface', issue: 'does not exist' }, 'junk', { field: 'x' }],
+    });
+    expect(err.details).toEqual([{ field: 'interface', reason: 'does not exist' }]);
+  });
+
+  test('keeps the server bound on a flood', () => {
+    const many = Array.from({ length: 500 }, (_, i) => ({ reason: `r${i}` }));
+    expect(apiErrorFromBody(400, { message: 'm', details: many }).details).toHaveLength(51);
+  });
+
+  test('reads details from Msn-Error on a Connect error', () => {
+    const err = connectError(
+      3,
+      'Invalid.',
+      enc({ code: 'config_invalid', details: [{ reason: 'r' }] }),
+    );
+    expect(toApiError(err).details).toEqual([{ reason: 'r' }]);
+  });
+});
