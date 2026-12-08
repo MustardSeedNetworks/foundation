@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.3.1...auth-ui-v0.4.0) (2026-12-08)
+
+
+### Features
+
+* **apierr:** per-input details and a log scrubber hook (ADR 0006 amendment) ([#343](https://github.com/MustardSeedNetworks/foundation/issues/343)) ([9f1e0c7](https://github.com/MustardSeedNetworks/foundation/commit/9f1e0c73515b9e85128a29b0680ac9ee17c01a08))
+
 ## [0.3.1](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.3.0...auth-ui-v0.3.1) (2026-12-07)
 
 
