@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strconv"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
 	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
 )
 
@@ -135,7 +136,9 @@ func writeBody(w http.ResponseWriter, e *Error, id string, status int) {
 // use the same shape as handler errors. The status the middleware chose is
 // written unchanged (a 405 stays a 405, with its Allow header); the body's code
 // is the closed-set member for that status, and the middleware's own code
-// string is kept in the log.
+// string is kept in the log and chooses the hint when it names a refusal this
+// package knows (a CSRF refusal is a 403, but its next step is a fresh token,
+// not another account).
 func ErrorFunc(logger *slog.Logger) func(w http.ResponseWriter, r *http.Request, status int, code, message string) {
 	return Resolver{Logger: logger}.ErrorFunc()
 }
@@ -143,11 +146,14 @@ func ErrorFunc(logger *slog.Logger) func(w http.ResponseWriter, r *http.Request,
 // ErrorFunc is [ErrorFunc] with r's scrubber applied to the logged cause.
 func (res Resolver) ErrorFunc() func(w http.ResponseWriter, r *http.Request, status int, code, message string) {
 	return func(w http.ResponseWriter, r *http.Request, status int, code, message string) {
-		e := &Error{Code: codeForStatus(status), Message: message, Hint: hintForStatus(status)}
+		e := &Error{Code: codeForStatus(status), Message: message, Hint: middlewareHint(status, code)}
 		if code != "" {
 			e.cause = middlewareCode(code)
 		}
 		resolved, id := res.Resolve(r.Context(), e)
+		if resolved.Code == Internal && resolved.Hint == "" {
+			resolved.Hint = internalHint + id
+		}
 		writeBody(w, resolved, id, status)
 	}
 }
@@ -183,12 +189,26 @@ func codeForStatus(status int) Code {
 	return Internal
 }
 
+// csrfHint is the next step for a refused CSRF token. A browser recovers by
+// reloading; a script must fetch a token for its session and send it.
+const csrfHint = "Reload the page so it fetches a fresh security token, then retry. A script must fetch a new token for its session and send it in the `X-CSRF-Token` header."
+
+// middlewareHint is the next step for a middleware refusal: chosen by the
+// middleware's code when this package knows it, otherwise by the status.
+func middlewareHint(status int, code string) string {
+	switch code {
+	case csrf.CodeMissing, csrf.CodeExpired, csrf.CodeInvalid:
+		return csrfHint
+	}
+	return hintForStatus(status)
+}
+
 func hintForStatus(status int) string {
 	switch status {
 	case http.StatusUnauthorized:
 		return "Sign in again, then retry."
 	case http.StatusForbidden:
-		return "Reload the page and retry; if it persists, sign in with an account whose role allows this action."
+		return "Sign in with an account whose role allows this action."
 	case http.StatusMethodNotAllowed:
 		return "Update the client: it called this endpoint with a method it does not accept."
 	case http.StatusTooManyRequests:

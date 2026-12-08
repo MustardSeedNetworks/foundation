@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
 )
 
 func TestCodeMapping(t *testing.T) {
@@ -235,15 +236,61 @@ func TestErrorFunc(t *testing.T) {
 			var l logged
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
-			apierr.ErrorFunc(l.logger())(rec, req, tc.status, "csrf_invalid", "The request was refused.")
+			apierr.ErrorFunc(l.logger())(rec, req, tc.status, "product_code", "The request was refused.")
 			if rec.Code != tc.status {
 				t.Errorf("status = %d, want the middleware's %d unchanged", rec.Code, tc.status)
 			}
 			if b := decode(t, rec); b.Code != tc.code {
 				t.Errorf("code = %s, want %s", b.Code, tc.code)
 			}
-			if !strings.Contains(l.buf.String(), "csrf_invalid") {
+			if !strings.Contains(l.buf.String(), "product_code") {
 				t.Errorf("middleware code not logged: %s", l.buf.String())
+			}
+		})
+	}
+}
+
+// The hint follows the refusal the middleware names, not just its status: a
+// CSRF 403 needs a fresh token, a role 403 needs another account.
+func TestErrorFuncHint(t *testing.T) {
+	const reload = "Reload the page so it fetches a fresh security token"
+	tests := []struct {
+		name     string
+		status   int
+		code     string
+		wantCode apierr.Code
+		hint     string
+	}{
+		{"csrf token missing", http.StatusForbidden, csrf.CodeMissing, apierr.PermissionDenied, reload},
+		{"csrf token expired", http.StatusForbidden, csrf.CodeExpired, apierr.PermissionDenied, reload},
+		{"csrf token invalid", http.StatusForbidden, csrf.CodeInvalid, apierr.PermissionDenied, reload},
+		{"csrf unavailable is an internal fault", http.StatusInternalServerError, csrf.CodeUnavailable, apierr.Internal, "under request_id="},
+		{"registrar method gate", http.StatusMethodNotAllowed, "method_not_allowed", apierr.InvalidInput, "Update the client"},
+		{"registrar panic", http.StatusInternalServerError, "internal_server_error", apierr.Internal, "under request_id="},
+		{"unknown 403 code falls back to the role hint", http.StatusForbidden, "insufficient_role", apierr.PermissionDenied, "whose role allows this action"},
+		{"no code falls back to the status hint", http.StatusUnauthorized, "", apierr.Unauthenticated, "Sign in again"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var l logged
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
+			apierr.ErrorFunc(l.logger())(rec, req, tc.status, tc.code, "The request was refused.")
+			if rec.Code != tc.status {
+				t.Errorf("status = %d, want %d unchanged", rec.Code, tc.status)
+			}
+			b := decode(t, rec)
+			if b.Code != tc.wantCode {
+				t.Errorf("code = %s, want %s", b.Code, tc.wantCode)
+			}
+			if !strings.Contains(b.Hint, tc.hint) {
+				t.Errorf("hint = %q, want it to contain %q", b.Hint, tc.hint)
+			}
+			if tc.code == csrf.CodeInvalid && strings.Contains(b.Hint, "role") {
+				t.Errorf("CSRF refusal carries the role hint: %q", b.Hint)
+			}
+			if tc.wantCode == apierr.Internal && !strings.Contains(b.Hint, b.RequestID) {
+				t.Errorf("internal hint must quote the request id %q: %q", b.RequestID, b.Hint)
 			}
 		})
 	}
