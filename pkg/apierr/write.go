@@ -3,9 +3,11 @@
 package apierr
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"math"
 	"net/http"
@@ -129,6 +131,31 @@ func writeBody(w http.ResponseWriter, e *Error, id string, status int) {
 	}
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)
+}
+
+// WriteJSON writes v as a JSON success body with status. The encoding is
+// buffered, so a value that cannot be encoded (a NaN, a channel, a failing
+// MarshalJSON) is answered as an internal fault in the fleet shape, logged with
+// the request ID, instead of a half-written body or a plain-text 500.
+func WriteJSON(w http.ResponseWriter, r *http.Request, logger *slog.Logger, status int, v any) {
+	Resolver{Logger: logger}.WriteJSON(w, r, status, v)
+}
+
+// WriteJSON is [WriteJSON] with r's scrubber applied to the logged cause.
+func (r Resolver) WriteJSON(w http.ResponseWriter, req *http.Request, status int, v any) {
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(v); err != nil {
+		r.Write(w, req, fmt.Errorf("encode response body: %w", err))
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	if _, err := w.Write(buf.Bytes()); err != nil {
+		// The status is out, so the client cannot be told; it has usually
+		// gone away.
+		r.Logger.DebugContext(req.Context(), "response write failed",
+			"request_id", route.RequestID(req.Context()), "error", err)
+	}
 }
 
 // ErrorFunc adapts [Write] to the registrar and CSRF envelope hook
