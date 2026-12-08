@@ -6,7 +6,6 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -21,7 +20,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
@@ -221,24 +219,13 @@ func logGenerated(logger *slog.Logger, cert tls.Certificate, certPath, reason st
 		"cert_file", certPath,
 		"reason", reason,
 		"valid_until", leaf.NotAfter.UTC().Format(time.RFC3339),
-		"sha256", fingerprint(leaf.Raw),
+		"sha256", Fingerprint(leaf.Raw),
 	}
 	if reason == "missing" {
 		logger.Info("generated self-signed TLS certificate", attrs...)
 		return
 	}
 	logger.Warn("replaced self-signed TLS certificate; re-install it wherever the previous one was trusted", attrs...)
-}
-
-// fingerprint is the SHA-256 of der as colon-separated uppercase hex pairs,
-// the form browsers and `openssl x509 -fingerprint -sha256` display.
-func fingerprint(der []byte) string {
-	sum := sha256.Sum256(der)
-	pairs := make([]string, len(sum))
-	for i, b := range sum {
-		pairs[i] = fmt.Sprintf("%02X", b)
-	}
-	return strings.Join(pairs, ":")
 }
 
 // certificateProblem reports why cert is no longer usable for opts — expired,
