@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.35.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.35.0...v0.35.1) (2026-12-08)
+
+
+### Documentation
+
+* **adr:** say env seeding is skipped over an old credentials.json (ADR 0005) ([#268](https://github.com/MustardSeedNetworks/foundation/issues/268)) ([5d062ef](https://github.com/MustardSeedNetworks/foundation/commit/5d062ef2b3adf2f65c6d6dc4d899dd989a9985b1))
+
 ## [0.35.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.34.1...v0.35.0) (2026-12-08)
 
 
