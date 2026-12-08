@@ -13,6 +13,15 @@ import (
 // the leaf must not import). The api package adapts writeError to this type.
 type ErrorFunc func(w http.ResponseWriter, r *http.Request, status int, code, message string)
 
+// The codes a refusal passes to [ErrorFunc], so an envelope can choose the
+// next step from the code rather than the status.
+const (
+	CodeUnavailable = "csrf_unavailable"
+	CodeMissing     = "csrf_token_missing"
+	CodeExpired     = "csrf_token_expired"
+	CodeInvalid     = "csrf_token_invalid"
+)
+
 // SessionKeyFunc derives the CSRF session key for a request. ok is false when
 // the request carries no session credential at all: with nothing ambient for a
 // cross-site page to ride, there is nothing to forge, so the request goes on to
@@ -46,7 +55,7 @@ func ProtectKeyed(mgr *Manager, sessionKey SessionKeyFunc, writeErr ErrorFunc, n
 		if r.Method == http.MethodPost || r.Method == http.MethodPut ||
 			r.Method == http.MethodPatch || r.Method == http.MethodDelete {
 			if mgr == nil {
-				writeErr(w, r, http.StatusInternalServerError, "csrf_unavailable",
+				writeErr(w, r, http.StatusInternalServerError, CodeUnavailable,
 					"CSRF protection is unavailable, server misconfigured")
 				return
 			}
@@ -60,15 +69,15 @@ func ProtectKeyed(mgr *Manager, sessionKey SessionKeyFunc, writeErr ErrorFunc, n
 			case err == nil:
 				// passes
 			case errors.Is(err, ErrTokenMissing):
-				writeErr(w, r, http.StatusForbidden, "csrf_token_missing",
+				writeErr(w, r, http.StatusForbidden, CodeMissing,
 					"CSRF token required for state-changing requests. Include X-CSRF-Token header.")
 				return
 			case errors.Is(err, ErrTokenExpired):
-				writeErr(w, r, http.StatusForbidden, "csrf_token_expired",
+				writeErr(w, r, http.StatusForbidden, CodeExpired,
 					"CSRF token expired; refetch /api/v1/csrf-token")
 				return
 			default:
-				writeErr(w, r, http.StatusForbidden, "csrf_token_invalid",
+				writeErr(w, r, http.StatusForbidden, CodeInvalid,
 					"Invalid CSRF token")
 				return
 			}

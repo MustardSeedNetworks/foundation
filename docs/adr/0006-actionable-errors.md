@@ -1,7 +1,7 @@
 # ADR 0006 — Actionable errors: one shape, logged at the write site
 
 **Status:** Amended
-**Date:** 2026-11-30 (amended 2026-12-07: lockout answer; amended 2026-12-08: details, log scrubber)
+**Date:** 2026-11-30 (amended 2026-12-07: lockout answer; amended 2026-12-08: details, log scrubber, middleware hints)
 
 ## Context
 
@@ -100,7 +100,10 @@ code:
   a generic message plus the request ID, so raw error text, which names
   paths, addresses and internals, never reaches it.
 - `apierr.ErrorFunc` puts the registrar's method-gate, panic and CSRF
-  responses on the same shape.
+  responses on the same shape. The status picks the code; the middleware's
+  own code picks the hint when apierr knows it (amended 2026-12-08, #319):
+  a CSRF refusal is a 403 like a role denial, but its next step is a fresh
+  token, not another account. A middleware 500 quotes the request ID.
 
 **Connect.**
 
