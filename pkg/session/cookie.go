@@ -75,9 +75,12 @@ func (m *Manager) CSRFKey(r *http.Request) (string, bool) {
 	return csrf.SessionKey(token), true
 }
 
-// Logout ends the session named by the request's access or refresh token and
-// clears the cookies. It returns the account the session belonged to, empty
-// when the request named no live session; the cookies are cleared either way.
+// Logout ends the browser session named by the request's access or refresh
+// token and clears the cookies. It returns the account the session belonged
+// to, empty when the request named no live browser session; the cookies are
+// cleared either way. A local credential is not ended here: it belongs to the
+// daemon, and ending it would cut off every command on the host until the
+// next republish.
 func (m *Manager) Logout(w http.ResponseWriter, r *http.Request) string {
 	defer m.ClearCookies(w)
 	if access, ok := m.AccessToken(r); ok {
@@ -98,7 +101,7 @@ func (m *Manager) revokeFor(sessionID string) string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s := m.sessions[sessionID]
-	if s == nil {
+	if s == nil || s.kind != KindBrowser {
 		return ""
 	}
 	m.endLocked(s)
