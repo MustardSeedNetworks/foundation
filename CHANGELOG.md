@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.43.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.42.2...v0.43.0) (2026-12-09)
+
+
+### Features
+
+* host commands, certificate download forms and in-place re-exec for UI host actions ([#385](https://github.com/MustardSeedNetworks/foundation/issues/385)) ([0d94449](https://github.com/MustardSeedNetworks/foundation/commit/0d94449acb4e7c8c684bdf0fac721b77bc80a4ff))
+
 ## [0.42.2](https://github.com/MustardSeedNetworks/foundation/compare/v0.42.1...v0.42.2) (2026-12-09)
 
 
