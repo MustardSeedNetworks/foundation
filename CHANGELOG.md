@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.38.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.37.0...v0.38.0) (2026-12-09)
+
+
+### Features
+
+* **session:** pending second-factor step and local CLI credential ([#358](https://github.com/MustardSeedNetworks/foundation/issues/358)) ([d715e7e](https://github.com/MustardSeedNetworks/foundation/commit/d715e7ebe1e06c4811b8638dd36ffc0f445620f8)), closes [#357](https://github.com/MustardSeedNetworks/foundation/issues/357)
+
 ## [0.37.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.36.1...v0.37.0) (2026-12-09)
 
 
