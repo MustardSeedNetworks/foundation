@@ -34,7 +34,8 @@ products need lives once in foundation; the policy stays in the product.
   last `@` so a password holding `@` goes whole), a value
   assigned to a credential name in any of the forms logs use (`k=v`, `k: v`,
   `"k": "v"`, quoted values), PEM private keys of every
-  type (to the end of the text when cut short), JWTs, AWS, GitHub and GitLab
+  type (to the end of the text when cut short), MSN1 licence keys, PHC
+  password hashes, JWTs, AWS, GitHub and GitLab
   tokens, US SSNs, email addresses and Luhn-valid card numbers (also when
   printed in card groups joined by dots, slashes, repeated spaces or Unicode
   dashes). The name stays: `password=[REDACTED]`.

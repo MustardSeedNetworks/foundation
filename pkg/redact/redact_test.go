@@ -84,6 +84,9 @@ func TestString(t *testing.T) {
 		{"github token", "ghp_" + strings.Repeat("a", 36), "[REDACTED]"},
 		{"github fine-grained token", "github_pat_" + strings.Repeat("B", 30), "[REDACTED]"},
 		{"gitlab token", "glpat-" + strings.Repeat("x", 20), "[REDACTED]"},
+		{"licence key", "activated MSN1.eyJwIjoxfQ.c2ln ok", "activated [REDACTED] ok"},
+		{"argon2 hash", "stored $argon2id$v=19$m=65536,t=3,p=4$c2FsdA$aGFzaA done", "stored [REDACTED] done"},
+		{"bcrypt hash", `"$2b$10$abcdefghijklmnopqrstuv"`, `"[REDACTED]"`},
 		{
 			"rsa private key",
 			"key:\n" + pem("RSA ", "MIIEow\nIBAAK==") + "\ndone",

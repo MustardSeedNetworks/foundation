@@ -47,6 +47,10 @@ var (
 		regexp.MustCompile(`-----BEGIN[ A-Z0-9]*PRIVATE KEY-----(?s:.*?)(?:-----END[ A-Z0-9]*PRIVATE KEY-----|$)`),
 		// JSON Web Tokens.
 		regexp.MustCompile(`eyJ[A-Za-z0-9_-]*\.eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*`),
+		// Licence keys as pkg/license issues them.
+		regexp.MustCompile(`MSN1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+`),
+		// Password hashes in PHC form (argon2, bcrypt): offline-crackable.
+		regexp.MustCompile(`\$(?:argon2(?:id|i|d)|2[abxy])\$[^\s"']+`),
 		// AWS access key IDs, long-lived and temporary.
 		regexp.MustCompile(`(?:AKIA|ASIA)[0-9A-Z]{16}`),
 		// GitHub and GitLab tokens.
@@ -61,9 +65,10 @@ var (
 )
 
 // String removes credentials from free text: bearer and basic credentials,
-// the password in a URL, a value assigned to a credential name (key=value, key: value, "key": "value"),
-// private keys, JWTs, cloud and forge tokens, Social Security numbers, email
-// addresses and payment card numbers.
+// the password in a URL, a value assigned to a credential name (key=value,
+// key: value, "key": "value"), private keys, licence keys, password hashes,
+// JWTs, cloud and forge tokens, Social Security numbers, email addresses and
+// payment card numbers.
 func String(s string) string {
 	s = bearer.ReplaceAllString(s, "${1} "+Placeholder)
 	s = basic.ReplaceAllStringFunc(s, func(m string) string {
