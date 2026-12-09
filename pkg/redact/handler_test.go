@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -74,7 +75,7 @@ func TestHandlerRedactsEveryValueKind(t *testing.T) {
 		"err":          "authentication failed: password=[REDACTED]",
 		"lazy":         "password=[REDACTED]",
 		"auth_data":    redact.Placeholder,
-		"tokenCount":   float64(3),
+		"tokenCount":   redact.Placeholder,
 		"tokenPresent": true,
 		"count":        float64(42),
 	}
@@ -139,7 +140,6 @@ func TestAttrKeepsScalarValues(t *testing.T) {
 	for _, a := range []slog.Attr{
 		slog.Int("count", 42), slog.Int64("size", 1024), slog.Float64("rate", 3.14),
 		slog.Bool("enabled", true), slog.Duration("elapsed", time.Second), slog.Time("timestamp", now),
-		slog.Uint64("session_count", 7),
 	} {
 		if got := redact.Attr(a); !got.Equal(a) {
 			t.Errorf("Attr(%v) = %v, want it unchanged", a, got)
@@ -170,3 +170,70 @@ func TestHandlerIsSafeForConcurrentUse(t *testing.T) {
 type writerFunc func([]byte) (int, error)
 
 func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
+
+type account struct {
+	Name     string
+	Password string
+	Nested   struct{ APIKey string }
+}
+
+type named struct{ v string }
+
+func (n named) String() string { return "secret=" + n.v }
+
+func TestHandlerFailsClosedOnOtherValues(t *testing.T) {
+	const removed = "removed-value"
+	var buf bytes.Buffer
+	acct := account{Name: "bob", Password: removed}
+	acct.Nested.APIKey = removed
+	link, err := url.Parse("https://admin:" + removed + "@host/x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	jsonLogger(&buf).Info("values",
+		"account", acct,
+		"accountPtr", &acct,
+		"stringer", named{removed},
+		"query", url.Values{"token": {removed}, "q": {"find me"}},
+		"multi", map[string][]string{"x": {"password=" + removed}},
+		"link", link,
+		"raw", []byte("secret="+removed),
+		"nums", []int{1, 2},
+		"fn", make(chan int),
+		"pin", 1234,
+	)
+	out := buf.String()
+	for _, leak := range []string{removed, "1234"} {
+		if strings.Contains(out, leak) {
+			t.Errorf("record leaks %q: %s", leak, out)
+		}
+	}
+	record := decode(t, &buf)
+	if acctOut := record["account"].(map[string]any); acctOut["Name"] != "bob" {
+		t.Errorf("account = %v, want Name kept", acctOut)
+	}
+	if record["fn"] != redact.Placeholder {
+		t.Errorf("fn = %v, want an unrenderable value replaced", record["fn"])
+	}
+	if record["pin"] != redact.Placeholder {
+		t.Errorf("pin = %v, want a number under a sensitive key replaced", record["pin"])
+	}
+	if q := record["query"].(map[string]any); q["q"] == nil {
+		t.Errorf("query = %v, want q kept", q)
+	}
+	if nums := record["nums"].([]any); len(nums) != 2 {
+		t.Errorf("nums = %v", nums)
+	}
+}
+
+func TestHandlerRedactsEverythingUnderASensitiveGroup(t *testing.T) {
+	var buf bytes.Buffer
+	logger := jsonLogger(&buf).WithGroup("credentials").With("user", "bob-with")
+	logger.Info("x", "user", "bob-direct", "count", 987654)
+	out := buf.String()
+	for _, leak := range []string{"bob-with", "bob-direct", "987654"} {
+		if strings.Contains(out, leak) {
+			t.Errorf("sensitive group leaks %q: %s", leak, out)
+		}
+	}
+}

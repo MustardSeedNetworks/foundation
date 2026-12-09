@@ -26,21 +26,7 @@ import (
 // than obscured.
 const Placeholder = "[REDACTED]"
 
-// credentialNames are the names, as a regexp alternation, whose assigned value
-// is a credential. Any prefix is allowed, so db_password and csrf_token match;
-// the name must end at the separator, so password_hash and token_count do not.
-const credentialNames = `password|passwd|pwd|passphrase|pin|secret|token|auth|` +
-	`api[_-]?key|apikey|access[_-]?key|private[_-]?key|privatekey|` +
-	`client[_-]?id|credentials?|community|aws[_-]?access[_-]?key[_-]?id`
-
 var (
-	// assignment is a credential name, an optional closing quote (JSON), a
-	// separator, then the value: a double- or single-quoted string, or a bare
-	// run that ends only at whitespace or & (a query string).
-	assignment = regexp.MustCompile(`(?i)([A-Za-z0-9_.-]*(?:` + credentialNames + `))` +
-		`("?\s*[:=]\s*)` +
-		`("(?:[^"\\]|\\.)*"|'[^']*'|[^\s&]+)`)
-
 	// spoken is a credential named in prose: "password hunter2".
 	spoken = regexp.MustCompile(`(?i)\b(token|community|password|passphrase|secret|api[_-]?key)(\s+)[^\s,;:]+`)
 
@@ -50,6 +36,9 @@ var (
 	// basic is an HTTP Basic scheme followed by something base64-shaped;
 	// basicCredential decides whether it is one.
 	basic = regexp.MustCompile(`(?i)\b(basic)\s+([A-Za-z0-9+/]+={0,2})`)
+
+	// userinfo is the password in a URL: scheme://user:password@host.
+	userinfo = regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*://[^/\s:@]*:)[^@\s/]+@`)
 
 	shapes = []*regexp.Regexp{
 		// PEM private keys of every type, to the END line or, when the text
@@ -71,7 +60,7 @@ var (
 )
 
 // String removes credentials from free text: bearer and basic credentials,
-// a value assigned to a credential name (key=value, key: value, "key": "value"),
+// the password in a URL, a value assigned to a credential name (key=value, key: value, "key": "value"),
 // private keys, JWTs, cloud and forge tokens, Social Security numbers, email
 // addresses and payment card numbers.
 func String(s string) string {
@@ -83,6 +72,7 @@ func String(s string) string {
 		}
 		return parts[1] + " " + Placeholder
 	})
+	s = userinfo.ReplaceAllString(s, "${1}"+Placeholder+"@")
 	s = replaceAssigned(s)
 	for _, shape := range shapes {
 		s = shape.ReplaceAllString(s, Placeholder)
@@ -109,6 +99,9 @@ func replaceAssigned(s string) string {
 	last := 0
 	for _, m := range matches {
 		valueStart, valueEnd := m[6], m[7]
+		if schemeAlreadyRedacted(s[valueStart:valueEnd], s[valueEnd:]) {
+			continue
+		}
 		b.WriteString(s[last:valueStart])
 		if q := s[valueStart]; q == '"' || q == '\'' {
 			b.WriteByte(q)
@@ -121,6 +114,14 @@ func replaceAssigned(s string) string {
 	}
 	b.WriteString(s[last:])
 	return b.String()
+}
+
+// schemeAlreadyRedacted reports whether an assigned value is an
+// authorization scheme whose credential [String] already removed
+// (Authorization: Bearer [REDACTED]), so the scheme can stay.
+func schemeAlreadyRedacted(value, rest string) bool {
+	return (strings.EqualFold(value, "bearer") || strings.EqualFold(value, "basic")) &&
+		strings.HasPrefix(rest, " "+Placeholder)
 }
 
 // basicCredential reports whether token is an HTTP Basic credential: base64
@@ -163,55 +164,17 @@ var sensitiveHeaders = map[string]bool{
 	"forwarded":           true,
 }
 
-// Headers returns h flattened for logging, each sensitive header's value
-// replaced by [Placeholder] and every other value passed through [String].
+// Headers returns h flattened for logging, the value of each sensitive header
+// (the list above, or any name [Key] matches) replaced by [Placeholder] and
+// every other value passed through [String].
 func Headers(h http.Header) map[string]string {
 	out := make(map[string]string, len(h))
 	for name, values := range h {
-		if sensitiveHeaders[strings.ToLower(name)] {
+		if sensitiveHeaders[strings.ToLower(name)] || Key(name) {
 			out[name] = Placeholder
 			continue
 		}
 		out[name] = String(strings.Join(values, ", "))
-	}
-	return out
-}
-
-// sensitiveKeyParts are the substrings that mark an attribute or map key as
-// holding a secret.
-var sensitiveKeyParts = []string{
-	"password", "passwd", "pwd", "passphrase", "secret", "token",
-	"api_key", "api-key", "apikey", "access_key", "accesskey",
-	"private_key", "private-key", "privatekey",
-	"auth", "bearer", "credential", "jwt", "session", "cookie", "community",
-}
-
-// Key reports whether a log attribute or map key names a secret, matched
-// case-insensitively anywhere in the key: user_password and session_id do.
-func Key(key string) bool {
-	lower := strings.ToLower(key)
-	for _, part := range sensitiveKeyParts {
-		if strings.Contains(lower, part) {
-			return true
-		}
-	}
-	return false
-}
-
-// Map returns a copy of m with the value of every sensitive key replaced by
-// [Placeholder] and every other string value passed through [String]. Other
-// values are copied as they are.
-func Map(m map[string]any) map[string]any {
-	out := make(map[string]any, len(m))
-	for k, v := range m {
-		if Key(k) {
-			out[k] = Placeholder
-			continue
-		}
-		if s, ok := v.(string); ok {
-			v = String(s)
-		}
-		out[k] = v
 	}
 	return out
 }

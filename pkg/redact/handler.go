@@ -5,15 +5,16 @@ package redact
 import (
 	"context"
 	"log/slog"
-	"net/http"
 )
 
 // Handler is a [slog.Handler] that redacts every record before passing it to
 // the handler it wraps: the message through [String], every attribute under a
-// sensitive [Key] replaced, and every string, error, header and map value
-// redacted, in groups too.
+// sensitive [Key] replaced, every other value through [Value], in groups too.
+// Under a group whose name is a sensitive key (WithGroup("credentials")),
+// every attribute is replaced.
 type Handler struct {
-	inner slog.Handler
+	inner     slog.Handler
+	sensitive bool
 }
 
 // NewHandler wraps inner. Put it outside every sink that must not see a
@@ -31,7 +32,7 @@ func (h *Handler) Enabled(ctx context.Context, level slog.Level) bool {
 func (h *Handler) Handle(ctx context.Context, r slog.Record) error {
 	out := slog.NewRecord(r.Time, r.Level, String(r.Message), r.PC)
 	r.Attrs(func(a slog.Attr) bool {
-		out.AddAttrs(Attr(a))
+		out.AddAttrs(h.attr(a))
 		return true
 	})
 	return h.inner.Handle(ctx, out)
@@ -41,57 +42,48 @@ func (h *Handler) Handle(ctx context.Context, r slog.Record) error {
 func (h *Handler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	redacted := make([]slog.Attr, len(attrs))
 	for i, a := range attrs {
-		redacted[i] = Attr(a)
+		redacted[i] = h.attr(a)
 	}
-	return &Handler{inner: h.inner.WithAttrs(redacted)}
+	return &Handler{inner: h.inner.WithAttrs(redacted), sensitive: h.sensitive}
 }
 
 // WithGroup returns a handler that nests later attributes under name.
 func (h *Handler) WithGroup(name string) slog.Handler {
-	return &Handler{inner: h.inner.WithGroup(name)}
+	return &Handler{inner: h.inner.WithGroup(name), sensitive: h.sensitive || Key(name)}
+}
+
+func (h *Handler) attr(a slog.Attr) slog.Attr {
+	if h.sensitive {
+		return slog.String(a.Key, Placeholder)
+	}
+	return Attr(a)
 }
 
 // Attr returns a with its value redacted. A [slog.LogValuer] is resolved
-// first, so a value that renders itself lazily is redacted too. A number,
-// bool, duration or time under a sensitive key is kept: tokenCount=3 holds no
-// secret.
+// first, so a value that renders itself lazily is redacted too. Under a
+// sensitive key only a bool, duration or time is kept, since none can hold a
+// secret (tokenPresent=true); a number can be a PIN.
 func Attr(a slog.Attr) slog.Attr {
 	v := a.Value.Resolve()
-	if scalar(v.Kind()) {
+	if k := v.Kind(); k == slog.KindBool || k == slog.KindDuration || k == slog.KindTime {
 		return slog.Attr{Key: a.Key, Value: v}
 	}
 	if Key(a.Key) {
 		return slog.String(a.Key, Placeholder)
 	}
-	if v.Kind() == slog.KindString {
+	switch v.Kind() {
+	case slog.KindString:
 		return slog.String(a.Key, String(v.String()))
-	}
-	if v.Kind() == slog.KindGroup {
+	case slog.KindGroup:
 		group := v.Group()
 		redacted := make([]slog.Attr, len(group))
 		for i, nested := range group {
 			redacted[i] = Attr(nested)
 		}
 		return slog.Attr{Key: a.Key, Value: slog.GroupValue(redacted...)}
+	case slog.KindAny, slog.KindLogValuer:
+		return slog.Any(a.Key, Value(v.Any()))
+	default:
+		return slog.Attr{Key: a.Key, Value: v}
 	}
-	switch value := v.Any().(type) {
-	case error:
-		return slog.String(a.Key, String(value.Error()))
-	case http.Header:
-		return slog.Any(a.Key, Headers(value))
-	case map[string]any:
-		return slog.Any(a.Key, Map(value))
-	case map[string]string:
-		m := make(map[string]any, len(value))
-		for k, s := range value {
-			m[k] = s
-		}
-		return slog.Any(a.Key, Map(m))
-	}
-	return slog.Attr{Key: a.Key, Value: v}
-}
-
-func scalar(k slog.Kind) bool {
-	return k == slog.KindInt64 || k == slog.KindUint64 || k == slog.KindFloat64 ||
-		k == slog.KindBool || k == slog.KindDuration || k == slog.KindTime
 }

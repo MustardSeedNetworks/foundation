@@ -30,11 +30,13 @@ products need lives once in foundation; the policy stays in the product.
 `pkg/redact` holds the mechanism:
 
 - `String` removes credential shapes from free text: bearer and basic
-  credentials, a value assigned to a credential name in any of the forms logs
-  use (`k=v`, `k: v`, `"k": "v"`, quoted values), PEM private keys of every
+  credentials, the password in a URL (`scheme://user:pass@host`), a value
+  assigned to a credential name in any of the forms logs use (`k=v`, `k: v`,
+  `"k": "v"`, quoted values), PEM private keys of every
   type (to the end of the text when cut short), JWTs, AWS, GitHub and GitLab
-  tokens, US SSNs, email addresses and Luhn-valid card numbers. The name stays:
-  `password=[REDACTED]`.
+  tokens, US SSNs, email addresses and Luhn-valid card numbers (also when
+  printed in card groups joined by dots, slashes, repeated spaces or Unicode
+  dashes). The name stays: `password=[REDACTED]`.
 - `Cause` is `String` plus a credential named in prose (`community public
   refused`). It is for error text, and is the scrubber a product hands
   `apierr.Resolver`. Ordinary messages do not get it, or "token refresh failed"
@@ -42,11 +44,18 @@ products need lives once in foundation; the policy stays in the product.
 - `Values` removes secret values the product knows, verbatim, Go-quoted,
   JSON-escaped and URL-escaped, in one longest-first pass; a secret shorter
   than four bytes only as a whole token.
-- `Headers`, `Map` and `Key` cover headers and attribute keys. Numbers, bools,
-  durations and times under a sensitive key are kept: `tokenCount=3` holds no
-  secret.
+- `Key` is the one credential vocabulary: it judges attribute, map and header
+  keys word by word (`user_pin`, `apiKey`, `X-Api-Token` yes; `ping`, `author`
+  no), and the key=value pattern in `String` is generated from the same list.
+- `Value`, `Map` and `Headers` cover structured data and fail closed: maps,
+  `url.Values` and slices are walked recursively (to a depth bound), a
+  `*url.URL` loses its password, a struct is rendered through encoding/json and
+  walked so a field naming a secret is replaced, and a value that cannot be
+  rendered is replaced whole. Only a bool, duration or time under a sensitive
+  key is kept; a number can be a PIN.
 - `Handler` applies all of it to every slog record, resolving `LogValuer`s
-  first. Every function is idempotent, because a cause scrubbed for one line is
+  first, and replaces every attribute under a group whose name is a sensitive
+  key. Every function is idempotent, because a cause scrubbed for one line is
   often logged again through the handler.
 
 `pkg/logsetup` builds the base handler: `ParseLevel` and `ParseFormat` (an
@@ -70,5 +79,7 @@ log rotation, environment variable names and field renames.
   (`Bearer [REDACTED]`). Map keys are matched by the same rule as attribute
   keys, so a map key that merely contains "key" (`key_id`) is no longer
   redacted.
-- A struct logged with `slog.Any` is passed through unredacted, as before. Log
-  secrets as strings or under a sensitive key.
+- A struct logged with `slog.Any` is now rendered as a JSON object rather than
+  passed to the sink as it is, and a number under a sensitive key
+  (`tokenCount`) is replaced, so a product logs a count under a key that does
+  not name a secret.

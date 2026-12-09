@@ -3,6 +3,7 @@
 package redact_test
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -47,6 +48,11 @@ func TestString(t *testing.T) {
 		{"passphrase", "passphrase=open sesame", "passphrase=[REDACTED] sesame"},
 		{"shared secret", "shared_secret=k", "shared_secret=[REDACTED]"},
 		{"pin", "pin=1234", "pin=[REDACTED]"},
+		{"prefixed pin", "user_pin=1234", "user_pin=[REDACTED]"},
+		{"pin inside a word", "spin=3", "spin=3"},
+		{"client id", "clientId=abc", "clientId=[REDACTED]"},
+		{"aws access key id", "aws_access_key_id=AKID", "aws_access_key_id=[REDACTED]"},
+		{"glued token name", "csrftoken=abc", "csrftoken=[REDACTED]"},
 		{"aws secret", "aws_secret_access_key=ABC/def+123", "aws_secret_access_key=[REDACTED]"},
 		{"community", `msg="get" community=unknown-to-us`, `msg="get" community=[REDACTED]`},
 		{"json pair", `{"password":"hunter2","user":"bob"}`, `{"password":"[REDACTED]","user":"bob"}`},
@@ -57,7 +63,7 @@ func TestString(t *testing.T) {
 		// Authorization schemes.
 		{"bearer header", "Authorization: Bearer " + jwt, "Authorization: Bearer [REDACTED]"},
 		{"bearer in a quoted value", `header="Bearer never-seen-token"`, `header="Bearer [REDACTED]"`},
-		{"bearer after a credential name", "token: Bearer xyz", "token: [REDACTED] [REDACTED]"},
+		{"bearer after a credential name", "token: Bearer xyz", "token: Bearer [REDACTED]"},
 		{"basic credential", "Basic dXNlcjpwYXNzd29yZA==", "Basic [REDACTED]"},
 		{"basic credential, unpadded", "Basic dXNlcjpwYXNz", "Basic [REDACTED]"},
 		{"basic as an ordinary word", "basic connectivity test passed", "basic connectivity test passed"},
@@ -121,6 +127,24 @@ func TestString(t *testing.T) {
 		{"long numeric id, luhn invalid", "job 5000000000000100", "job 5000000000000100"},
 		{"iso timestamp", "at 2026-11-27T10:15:30.123456Z", "at 2026-11-27T10:15:30.123456Z"},
 		{"short number", "port 8443 count 4111", "port 8443 count 4111"},
+		{"dotted", "card 4111.1111.1111.1111 ok", "card [REDACTED] ok"},
+		{"slashed", "4111/1111/1111/1111", "[REDACTED]"},
+		{"double spaced", "pan 4111  1111  1111  1111", "pan [REDACTED]"},
+		{"en dash", "pan 4111\u20131111\u20131111\u20131111", "pan [REDACTED]"},
+		{"dotted amex", "378.2822.46310005", "378.2822.46310005"},
+		{"dotted amex 4-6-5", "3782.822463.10005", "[REDACTED]"},
+		{"dotted 19 digits", "6011.0000.0000.0000.001", "[REDACTED]"},
+		{"dotted card beside a number", "id 7 4111.1111.1111.1111", "id 7 [REDACTED]"},
+		{"dotted luhn invalid", "4111.1111.1111.1112", "4111.1111.1111.1112"},
+		{"mixed separators", "4111.1111-1111/1111", "4111.1111-1111/1111"},
+		{"oid", "oid 1.3.6.1.4.1.67249.1.2.3.4.5.6.7.8", "oid 1.3.6.1.4.1.67249.1.2.3.4.5.6.7.8"},
+		{"ip addresses", "peers 10.0.0.1 10.0.0.2 192.168.100.200", "peers 10.0.0.1 10.0.0.2 192.168.100.200"},
+		{"date and time", "at 2026/12/08 19:07:01.123", "at 2026/12/08 19:07:01.123"},
+
+		// URL credentials.
+		{"url password", "dial postgres://admin:s3cret@db:5432/x failed", "dial postgres://admin:[REDACTED]@db:5432/x failed"},
+		{"url password, no user", "https://:tok@host/", "https://:[REDACTED]@host/"},
+		{"url without a password", "https://user@host/path", "https://user@host/path"},
 
 		// Left alone.
 		{"empty", "", ""},
@@ -174,6 +198,7 @@ func TestHeaders(t *testing.T) {
 		"X-Forwarded-For", "X-Real-IP", "X-Client-IP", "X-Cluster-Client-IP", "CF-Connecting-IP",
 		"True-Client-IP", "Forwarded",
 	}
+	sensitive = append(sensitive, "X-Api-Token", "X-Auth-Secret", "X-Session-Id")
 	for _, name := range sensitive {
 		got := redact.Headers(http.Header{name: {"secret-value"}})
 		if got[name] != redact.Placeholder {
@@ -210,7 +235,8 @@ func TestKey(t *testing.T) {
 		"credential", "credentials", "private_key", "privatekey", "jwt", "session", "cookie",
 		"community", "user_password", "password_hash", "auth_token", "api_key_value", "my_apikey_value",
 		"session_id", "session_token", "jwt_secret", "db_password", "user_token", "oauth_token",
-		"bearer_token", "snmp.community",
+		"bearer_token", "snmp.community", "pin", "user_pin", "X-Api-Token", "apiKey", "APIKey", "authToken",
+		"csrftoken", "clientId", "client-id", "access-key", "otp", "tokenCount",
 	}
 	for _, key := range sensitive {
 		if !redact.Key(key) {
@@ -219,7 +245,7 @@ func TestKey(t *testing.T) {
 	}
 	for _, key := range []string{
 		"username", "email", "id", "name", "count", "status", "path", "method", "duration",
-		"timestamp", "key", "defKey", "ping", "scenario",
+		"timestamp", "key", "defKey", "ping", "spinner", "author", "tokens_total", "scenario", "keyboard",
 	} {
 		if redact.Key(key) {
 			t.Errorf("Key(%q) = true, want false", key)
@@ -264,5 +290,33 @@ func TestMap(t *testing.T) {
 	}
 	if len(redact.Map(map[string]any{})) != 0 {
 		t.Error("Map of an empty map is not empty")
+	}
+}
+
+func TestMapRecurses(t *testing.T) {
+	const removed = "removed-value"
+	got := redact.Map(map[string]any{
+		"outer": map[string]any{
+			"password": removed,
+			"list":     []any{"token=" + removed, map[string]string{"secret": removed, "ok": "fine"}},
+			"names":    []string{"Bearer " + removed},
+		},
+	})
+	out := fmt.Sprint(got)
+	if strings.Contains(out, removed) {
+		t.Errorf("Map leaks a nested secret: %v", out)
+	}
+	if !strings.Contains(out, "fine") {
+		t.Errorf("Map dropped a nested value: %v", out)
+	}
+}
+
+func TestMapBoundsDepth(t *testing.T) {
+	deep := map[string]any{"leaf": "x"}
+	for range 40 {
+		deep = map[string]any{"n": deep}
+	}
+	if !strings.Contains(fmt.Sprint(redact.Map(deep)), redact.Placeholder) {
+		t.Error("Map walked past its depth bound without replacing the rest")
 	}
 }
