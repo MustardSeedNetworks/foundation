@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.42.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.42.0...v0.42.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **deps:** move to Go 1.27.5 for stdlib CVE-2026-97047 / CVE-2026-97044 ([#378](https://github.com/MustardSeedNetworks/foundation/issues/378)) ([#379](https://github.com/MustardSeedNetworks/foundation/issues/379)) ([528d676](https://github.com/MustardSeedNetworks/foundation/commit/528d676a2537f8efb1fad65339b7d8e6ed7f241c))
+
 ## [0.42.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.41.1...v0.42.0) (2026-12-09)
 
 
