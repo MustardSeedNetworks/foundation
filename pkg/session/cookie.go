@@ -3,6 +3,7 @@
 package session
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -52,6 +53,34 @@ func (m *Manager) AccessToken(r *http.Request) (string, bool) {
 		return token, true
 	}
 	return "", false
+}
+
+// ErrNoToken is returned by [Manager.AuthenticateRequest] for a request that
+// carries no access token at all, so a product can say "sign in" rather than
+// "your session is not valid".
+var ErrNoToken = errors.New("session: no access token")
+
+// AuthenticateRequest verifies the request's access token, read the way
+// [Manager.AccessToken] reads it, and is the check a product's auth layer
+// should use. A token from the access cookie must be a browser session: the
+// local credential is published for a command line that sends it as a
+// bearer, and a copy planted in the cookie is refused with ErrInvalidToken.
+func (m *Manager) AuthenticateRequest(r *http.Request) (Claims, error) {
+	if c, err := r.Cookie(m.cfg.CookiePrefix + "_access"); err == nil && c.Value != "" {
+		claims, authErr := m.Authenticate(c.Value)
+		if authErr != nil {
+			return Claims{}, authErr
+		}
+		if claims.Kind != KindBrowser {
+			return Claims{}, ErrInvalidToken
+		}
+		return claims, nil
+	}
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok || token == "" {
+		return Claims{}, ErrNoToken
+	}
+	return m.Authenticate(token)
 }
 
 // RefreshToken returns the request's refresh token cookie.
