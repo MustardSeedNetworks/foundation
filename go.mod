@@ -1,6 +1,6 @@
 module github.com/MustardSeedNetworks/foundation
 
-go 1.27.4
+go 1.27.5
 
 // v0.28.0: truststore install-ca could trust a certificate planted in the
 // working directory (#297). Use v0.28.1 or later.
