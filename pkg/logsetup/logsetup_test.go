@@ -74,3 +74,11 @@ func TestNewHandlerEncodesAndRedacts(t *testing.T) {
 		t.Errorf("text handler wrote %q", out)
 	}
 }
+
+func TestEncoderDoesNotRedact(t *testing.T) {
+	var buf bytes.Buffer
+	slog.New(logsetup.Encoder(&buf, logsetup.Text, nil)).Info("x", "password", "kept")
+	if !strings.Contains(buf.String(), "password=kept") {
+		t.Errorf("Encoder redacted on its own: %q", buf.String())
+	}
+}

@@ -5,9 +5,10 @@
 // unredacted.
 //
 // It returns a handler and never installs one. The product decides where the
-// handler goes, what tees (stream, SSE, audit) it adds inside the redactor,
-// and whether to call slog.SetDefault; wrapping slog.Default() here would loop
-// through the standard log package's own bridge to slog.
+// handler goes, what tees (stream, SSE, audit) it adds inside the redactor
+// (see [Encoder]), and whether to call slog.SetDefault; wrapping
+// slog.Default() here would loop through the standard log package's own
+// bridge to slog.
 //
 // Rotation, field renames and environment variable names stay in the product.
 package logsetup
@@ -63,8 +64,16 @@ func ParseLevel(s string) (slog.Level, error) {
 // NewHandler returns a redacting handler that encodes records to w in format.
 // opts may be nil.
 func NewHandler(w io.Writer, format Format, opts *slog.HandlerOptions) *redact.Handler {
+	return redact.NewHandler(Encoder(w, format, opts))
+}
+
+// Encoder returns the bare text or JSON handler for w, for a product that
+// tees records (a UI stream, SSE) before encoding them: it wraps the encoder
+// in its tee and the tee in [redact.NewHandler], so the tee sees only
+// redacted records.
+func Encoder(w io.Writer, format Format, opts *slog.HandlerOptions) slog.Handler {
 	if format == JSON {
-		return redact.NewHandler(slog.NewJSONHandler(w, opts))
+		return slog.NewJSONHandler(w, opts)
 	}
-	return redact.NewHandler(slog.NewTextHandler(w, opts))
+	return slog.NewTextHandler(w, opts)
 }
