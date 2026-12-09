@@ -3,27 +3,20 @@
 package license
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
-	"iter"
 	"net"
 	"os"
-	"os/exec"
 	"runtime"
 	"strings"
 	"sync"
-	"time"
 )
 
 // Fingerprint constants.
 const (
 	defaultMAC      = "00:00:00:00:00:00"
 	hashLength      = 16 // First 16 hex characters (64 bits of entropy).
-	commandTimeout  = 5  // Seconds for external command timeout.
-	splitPartsCount = 2  // Expected parts when splitting on : or =.
 	unknownSerial   = "UNKNOWN"
 	machineIDPath   = "/etc/machine-id"
 	machineIDLength = 32 // machine-id(5): 128-bit ID as lowercase hex.
@@ -151,23 +144,6 @@ func getPrimaryMAC() string {
 	return defaultMAC
 }
 
-// getCPUSerial returns the platform's stable machine identity.
-func getCPUSerial() (string, error) {
-	switch runtime.GOOS {
-	case "linux":
-		return readMachineID(machineIDPath)
-	case "darwin":
-		return getDarwinCPUSerial()
-	default:
-		return unknownSerial, nil
-	}
-}
-
-// splitLines returns an iterator over lines in a string.
-func splitLines(s string) iter.Seq[string] {
-	return strings.SplitSeq(s, "\n")
-}
-
 // readMachineID returns the systemd machine ID. It replaces the CPU and disk
 // probes on Linux: a packaged daemon runs as a non-root user without device
 // access, where dmidecode, product_serial and udevadm are unreadable, and a
@@ -183,33 +159,6 @@ func readMachineID(path string) (string, error) {
 		return "", fmt.Errorf("read machine ID: %s does not hold a 32-digit hex ID", path)
 	}
 	return id, nil
-}
-
-// getDarwinCPUSerial reads the hardware UUID on macOS.
-func getDarwinCPUSerial() (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), commandTimeout*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, "ioreg", "-rd1", "-c", "IOPlatformExpertDevice").Output()
-	if err != nil {
-		return "", fmt.Errorf("read IOPlatformUUID: %w", err)
-	}
-	return parseIOPlatformUUID(string(out))
-}
-
-// parseIOPlatformUUID extracts the IOPlatformUUID value from ioreg output.
-func parseIOPlatformUUID(out string) (string, error) {
-	for line := range splitLines(out) {
-		if !strings.Contains(line, `"IOPlatformUUID"`) {
-			continue
-		}
-		parts := strings.Split(line, "=")
-		if len(parts) == splitPartsCount {
-			if uuid := strings.Trim(strings.TrimSpace(parts[1]), `"`); uuid != "" {
-				return uuid, nil
-			}
-		}
-	}
-	return "", errors.New("read IOPlatformUUID: not in ioreg output")
 }
 
 // getDiskSerial returns root disk serial number.

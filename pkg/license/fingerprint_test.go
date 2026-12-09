@@ -106,43 +106,6 @@ func TestFingerprintCacheDoesNotKeepAFailure(t *testing.T) {
 	}
 }
 
-func TestParseIOPlatformUUID(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name    string
-		out     string
-		want    string
-		wantErr bool
-	}{
-		{
-			name: "ioreg device entry",
-			out: `+-o J413AP  <class IOPlatformExpertDevice, id 0x100000243, registered, matched, active, busy 0 (124 ms), retain 39>
-    {
-      "IOPlatformSerialNumber" = "C02XXXXXXXXX"
-      "IOPlatformUUID" = "4C4C4544-0042-3510-8051-B4C04F4B4E32"
-      "manufacturer" = <"Apple Inc.">
-    }`,
-			want: "4C4C4544-0042-3510-8051-B4C04F4B4E32",
-		},
-		{name: "no uuid key", out: `      "IOPlatformSerialNumber" = "C02XXXXXXXXX"`, wantErr: true},
-		{name: "empty value", out: `      "IOPlatformUUID" = ""`, wantErr: true},
-		{name: "empty output", out: "", wantErr: true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			got, err := parseIOPlatformUUID(tt.out)
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("parseIOPlatformUUID() error = %v, wantErr %v", err, tt.wantErr)
-			}
-			if got != tt.want {
-				t.Fatalf("parseIOPlatformUUID() = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 // Linux identity is the machine ID alone; anything that is not one is an
 // error, never a stand-in, so the activation cannot silently re-key.
 func TestReadMachineID(t *testing.T) {
