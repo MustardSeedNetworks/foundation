@@ -69,7 +69,10 @@ var (
 // key: value, "key": "value"), private keys, licence keys, password hashes,
 // JWTs, cloud and forge tokens, Social Security numbers, email addresses and
 // payment card numbers.
-func String(s string) string {
+func String(s string) string { return std.String(s) }
+
+// String is [String] with the redactor's extra names.
+func (r *Redactor) String(s string) string {
 	s = bearer.ReplaceAllString(s, "${1} "+Placeholder)
 	s = basic.ReplaceAllStringFunc(s, func(m string) string {
 		parts := basic.FindStringSubmatch(m)
@@ -79,7 +82,7 @@ func String(s string) string {
 		return parts[1] + " " + Placeholder
 	})
 	s = authority.ReplaceAllStringFunc(s, redactUserinfo)
-	s = replaceAssigned(s)
+	s = r.replaceAssigned(s)
 	for _, shape := range shapes {
 		s = shape.ReplaceAllString(s, Placeholder)
 	}
@@ -90,8 +93,11 @@ func String(s string) string {
 // removes a credential named in prose ("community public refused"), which
 // error messages carry and ordinary log messages ("token refresh failed") must
 // keep. It is the scrubber for apierr.Resolver.
-func Cause(s string) string {
-	return spoken.ReplaceAllString(String(s), "${1}${2}"+Placeholder)
+func Cause(s string) string { return std.Cause(s) }
+
+// Cause is [Cause] with the redactor's extra names.
+func (r *Redactor) Cause(s string) string {
+	return spoken.ReplaceAllString(r.String(s), "${1}${2}"+Placeholder)
 }
 
 // redactUserinfo replaces the password in a URL's authority: everything
@@ -161,14 +167,17 @@ var sensitiveHeaders = map[string]bool{
 // Headers returns h flattened for logging, the value of each sensitive header
 // (the list above, or any name [Key] matches) replaced by [Placeholder] and
 // every other value passed through [String].
-func Headers(h http.Header) map[string]string {
+func Headers(h http.Header) map[string]string { return std.Headers(h) }
+
+// Headers is [Headers] with the redactor's extra names.
+func (r *Redactor) Headers(h http.Header) map[string]string {
 	out := make(map[string]string, len(h))
 	for name, values := range h {
-		if sensitiveHeaders[strings.ToLower(name)] || Key(name) {
+		if sensitiveHeaders[strings.ToLower(name)] || r.Key(name) {
 			out[name] = Placeholder
 			continue
 		}
-		out[name] = String(strings.Join(values, ", "))
+		out[name] = r.String(strings.Join(values, ", "))
 	}
 	return out
 }

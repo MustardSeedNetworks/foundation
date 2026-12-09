@@ -19,8 +19,11 @@ const maxDepth = 16
 // Map returns a copy of m with the value of every sensitive [Key] replaced by
 // [Placeholder] and every other value redacted by [Value], however deeply it
 // is nested.
-func Map(m map[string]any) map[string]any {
-	return walkMap(m, 0)
+func Map(m map[string]any) map[string]any { return std.Map(m) }
+
+// Map is [Map] with the redactor's extra names.
+func (r *Redactor) Map(m map[string]any) map[string]any {
+	return r.walkMap(m, 0)
 }
 
 // Value returns v as it may be logged:
@@ -38,16 +41,19 @@ func Map(m map[string]any) map[string]any {
 //
 // A value whose Error, String or MarshalJSON panics is replaced whole, so a
 // log call never takes the process down.
-func Value(v any) (out any) {
+func Value(v any) any { return std.Value(v) }
+
+// Value is [Value] with the redactor's extra names.
+func (r *Redactor) Value(v any) (out any) {
 	defer func() {
 		if recover() != nil {
 			out = Placeholder
 		}
 	}()
-	return walk(v, 0)
+	return r.walk(v, 0)
 }
 
-func walk(v any, depth int) any {
+func (r *Redactor) walk(v any, depth int) any {
 	if depth > maxDepth {
 		return Placeholder
 	}
@@ -56,72 +62,72 @@ func walk(v any, depth int) any {
 	}
 	switch t := v.(type) {
 	case json.Number:
-		if String(string(t)) != string(t) {
+		if r.String(string(t)) != string(t) {
 			return Placeholder
 		}
 		return t
 	case string:
-		return String(t)
+		return r.String(t)
 	case json.RawMessage:
 		var decoded any
 		if err := json.Unmarshal(t, &decoded); err != nil {
-			return String(string(t))
+			return r.String(string(t))
 		}
-		return walk(decoded, depth+1)
+		return r.walk(decoded, depth+1)
 	case *url.URL:
-		return String(t.Redacted())
+		return r.String(t.Redacted())
 	case error:
-		return String(t.Error())
+		return r.String(t.Error())
 	case http.Header:
-		return Headers(t)
+		return r.Headers(t)
 	case url.Values:
-		return walkMultiMap(t, depth)
+		return r.walkMultiMap(t, depth)
 	case map[string][]string:
-		return walkMultiMap(t, depth)
+		return r.walkMultiMap(t, depth)
 	case map[string]any:
-		return walkMap(t, depth)
+		return r.walkMap(t, depth)
 	case map[string]string:
 		out := make(map[string]any, len(t))
 		for k, s := range t {
 			out[k] = s
 		}
-		return walkMap(out, depth)
+		return r.walkMap(out, depth)
 	case []any:
 		out := make([]any, len(t))
 		for i, e := range t {
-			out[i] = walk(e, depth+1)
+			out[i] = r.walk(e, depth+1)
 		}
 		return out
 	case []string:
 		out := make([]string, len(t))
 		for i, e := range t {
-			out[i] = String(e)
+			out[i] = r.String(e)
 		}
 		return out
 	}
 	rv := reflect.ValueOf(v)
 	switch {
 	case rv.Kind() == reflect.String:
-		return String(rv.String())
+		return r.String(rv.String())
 	case isList(rv) && rv.Type().Elem().Kind() == reflect.Uint8:
 		if rv.Kind() == reflect.Array {
 			addressable := reflect.New(rv.Type()).Elem()
 			addressable.Set(rv)
 			rv = addressable.Slice(0, addressable.Len())
 		}
-		return String(string(rv.Bytes()))
+		return r.String(string(rv.Bytes()))
 	case scalarKind(rv.Kind()), isList(rv) && scalarKind(rv.Type().Elem().Kind()):
 		return v
 	}
 	if s, ok := v.(fmt.Stringer); ok {
-		return String(s.String())
+		return r.String(s.String())
 	}
-	return walkRendered(v, depth)
+	return r.walkRendered(v, depth)
 }
 
 // walkRendered renders v as JSON and walks the result, which turns a struct's
 // fields into a map whose keys [Key] can judge.
-func walkRendered(v any, depth int) any {
+func (r *Redactor) walkRendered(v any, depth int) any {
 	encoded, err := json.Marshal(v)
 	if err != nil {
 		return Placeholder
@@ -132,29 +138,29 @@ func walkRendered(v any, depth int) any {
 	if err := decoder.Decode(&decoded); err != nil {
 		return Placeholder
 	}
-	return walk(decoded, depth+1)
+	return r.walk(decoded, depth+1)
 }
 
-func walkMap(m map[string]any, depth int) map[string]any {
+func (r *Redactor) walkMap(m map[string]any, depth int) map[string]any {
 	out := make(map[string]any, len(m))
 	for k, v := range m {
-		if Key(k) {
+		if r.valueKey(k) {
 			out[k] = Placeholder
 			continue
 		}
-		out[k] = walk(v, depth+1)
+		out[k] = r.walk(v, depth+1)
 	}
 	return out
 }
 
-func walkMultiMap(m map[string][]string, depth int) map[string]any {
+func (r *Redactor) walkMultiMap(m map[string][]string, depth int) map[string]any {
 	out := make(map[string]any, len(m))
 	for k, values := range m {
-		if Key(k) {
+		if r.valueKey(k) {
 			out[k] = Placeholder
 			continue
 		}
-		out[k] = walk(values, depth+1)
+		out[k] = r.walk(values, depth+1)
 	}
 	return out
 }
