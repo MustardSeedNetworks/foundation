@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.41.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.41.0...v0.41.1) (2026-12-09)
+
+
+### Miscellaneous
+
+* **deps:** update actions/setup-node action to v7.2.0 ([#373](https://github.com/MustardSeedNetworks/foundation/issues/373)) ([12f309e](https://github.com/MustardSeedNetworks/foundation/commit/12f309e5acfe965172a273ed5dd8b10cbf1d9310))
+
 ## [0.41.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.40.0...v0.41.0) (2026-12-09)
 
 
