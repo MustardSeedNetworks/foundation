@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.42.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.41.1...v0.42.0) (2026-12-09)
+
+
+### Features
+
+* **session:** AuthenticateRequest refuses a local credential in the cookie ([#375](https://github.com/MustardSeedNetworks/foundation/issues/375)) ([1b753fe](https://github.com/MustardSeedNetworks/foundation/commit/1b753feae7548febc2bc783d22d6d3409770eb62)), closes [#374](https://github.com/MustardSeedNetworks/foundation/issues/374)
+
 ## [0.41.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.41.0...v0.41.1) (2026-12-09)
 
 
