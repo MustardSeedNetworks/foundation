@@ -235,3 +235,53 @@ func TestLocal_KindClaimMustMatchTheSession(t *testing.T) {
 		})
 	}
 }
+
+// The auth layer's check: a local credential is a bearer, never a cookie.
+func TestAuthenticateRequest(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	browser := f.start(t)
+	local := f.local(t)
+
+	tests := []struct {
+		name    string
+		cookie  string
+		bearer  string
+		want    session.Kind
+		wantErr error
+	}{
+		{name: "browser cookie", cookie: browser.Access, want: session.KindBrowser},
+		{name: "browser bearer", bearer: browser.Access, want: session.KindBrowser},
+		{name: "local bearer", bearer: local.Token, want: session.KindLocal},
+		{name: "local credential in the cookie", cookie: local.Token, wantErr: session.ErrInvalidToken},
+		{
+			name: "local cookie is not rescued by a bearer", cookie: local.Token, bearer: browser.Access,
+			wantErr: session.ErrInvalidToken,
+		},
+		{name: "forged bearer", bearer: "not.a.jwt", wantErr: session.ErrInvalidToken},
+		{name: "nothing", wantErr: session.ErrNoToken},
+		{name: "empty bearer", bearer: " ", wantErr: session.ErrInvalidToken},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+			if tt.cookie != "" {
+				r.AddCookie(browserCookie("_access", tt.cookie))
+			}
+			if tt.bearer != "" {
+				r.Header.Set("Authorization", "Bearer "+tt.bearer)
+			}
+			c, err := f.m.AuthenticateRequest(r)
+			if tt.wantErr != nil {
+				if !errors.Is(err, tt.wantErr) {
+					t.Fatalf("AuthenticateRequest = %v, want %v", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || c.Kind != tt.want {
+				t.Fatalf("AuthenticateRequest = %+v, %v; want kind %v", c, err, tt.want)
+			}
+		})
+	}
+}

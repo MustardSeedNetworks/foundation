@@ -261,6 +261,11 @@ only check that admits a request.** Both additions live in the package:
   logins never evict the local credential and a republish never evicts a
   browser. `Logout` does not end it: it belongs to the daemon, and ending it
   would cut off every command on the host until the next republish.
+  `AuthenticateRequest` is the request-level check products use: a token
+  from the access cookie must be a browser session, so a local credential
+  planted in the cookie is refused (amended 2026-12-09, after stem's
+  adoption accepted one there because it read the token and called
+  `Authenticate` itself).
 
 The option of a command line that re-reads the descriptor on every 401 and
 uses the 15-minute access token was rejected: the daemon would mint a browser
