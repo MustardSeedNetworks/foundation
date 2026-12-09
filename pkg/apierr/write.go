@@ -40,8 +40,9 @@ type Body struct {
 
 // Resolver logs and answers failures for one product. Scrub, when set,
 // rewrites every cause before it is logged: a cause can quote configuration
-// values (an SNMP community, a token), and the product knows which. The
-// package-level [Resolve], [Write] and [ErrorFunc] are a Resolver with no
+// values (an SNMP community, a token). pkg/redact Cause removes credential
+// shapes; a product that knows its secret values composes it with Values.
+// The package-level [Resolve], [Write] and [ErrorFunc] are a Resolver with no
 // scrubber.
 type Resolver struct {
 	Logger *slog.Logger

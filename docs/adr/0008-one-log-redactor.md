@@ -1,0 +1,74 @@
+# ADR 0008 — One log redactor and one base slog handler
+
+**Status:** Accepted
+**Date:** 2026-12-08
+
+## Context
+
+Every product logs request-derived values, error causes and configuration, and
+each kept its own way of keeping secrets out of the log:
+
+- **seed** and **stem** carried the same design in `internal/logging`
+  (`redact.go`, `handler.go`) with heavy drift. stem had replaced seed's "any
+  13-19 digit run is a card" rule with a Luhn check and a timestamp exemption;
+  seed still redacted one log timestamp in ten. Both replaced `password=x`
+  with a bare `[REDACTED]`, losing which field was removed, and both ate the
+  word after "basic", so "basic connectivity test" lost a word. Neither
+  resolved a `slog.LogValuer` before redacting it.
+- **niac-go** had no handler-level redaction. Its `internal/support`
+  `ScrubText` removed known secret values (an SNMP community) in every form an
+  error quotes them, plus a small set of credential shapes, and was hardened
+  after a security review: encoded forms, short secrets only as whole tokens,
+  longest form first.
+- **trellis** logged through a bare `slog.TextHandler`.
+
+Owner rule (msn-owner-decisions §24, foundation first): a mechanism two or more
+products need lives once in foundation; the policy stays in the product.
+
+## Decision
+
+`pkg/redact` holds the mechanism:
+
+- `String` removes credential shapes from free text: bearer and basic
+  credentials, a value assigned to a credential name in any of the forms logs
+  use (`k=v`, `k: v`, `"k": "v"`, quoted values), PEM private keys of every
+  type (to the end of the text when cut short), JWTs, AWS, GitHub and GitLab
+  tokens, US SSNs, email addresses and Luhn-valid card numbers. The name stays:
+  `password=[REDACTED]`.
+- `Cause` is `String` plus a credential named in prose (`community public
+  refused`). It is for error text, and is the scrubber a product hands
+  `apierr.Resolver`. Ordinary messages do not get it, or "token refresh failed"
+  would lose a word.
+- `Values` removes secret values the product knows, verbatim, Go-quoted,
+  JSON-escaped and URL-escaped, in one longest-first pass; a secret shorter
+  than four bytes only as a whole token.
+- `Headers`, `Map` and `Key` cover headers and attribute keys. Numbers, bools,
+  durations and times under a sensitive key are kept: `tokenCount=3` holds no
+  secret.
+- `Handler` applies all of it to every slog record, resolving `LogValuer`s
+  first. Every function is idempotent, because a cause scrubbed for one line is
+  often logged again through the handler.
+
+`pkg/logsetup` builds the base handler: `ParseLevel` and `ParseFormat` (an
+unknown value is an error, not a silent "info"), and `NewHandler`, a text or
+JSON handler wrapped in `redact.Handler`. It returns the handler and never
+installs it.
+
+What stays in each product: which secret values it knows (niac's
+`support.Secrets(cfg)`), its stream, audit and SSE tees (inside the redactor),
+log rotation, environment variable names and field renames.
+
+## Consequences
+
+- One redaction contract and one test table, carrying every case seed, stem
+  and niac had. A change to what is redacted is made once and released.
+- niac and trellis gain handler-level redaction. An attribute whose key names
+  a secret (`session`, `auth`, `token`, ...) now logs as `[REDACTED]`, so a
+  product logs a non-secret under a key that does not name one.
+- seed stops redacting Luhn-invalid digit runs and the word after "basic";
+  seed and stem keep the credential's name and the scheme word
+  (`Bearer [REDACTED]`). Map keys are matched by the same rule as attribute
+  keys, so a map key that merely contains "key" (`key_id`) is no longer
+  redacted.
+- A struct logged with `slog.Any` is passed through unredacted, as before. Log
+  secrets as strings or under a sensitive key.
