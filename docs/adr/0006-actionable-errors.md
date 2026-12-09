@@ -1,7 +1,7 @@
 # ADR 0006 — Actionable errors: one shape, logged at the write site
 
 **Status:** Amended
-**Date:** 2026-11-30 (amended 2026-12-07: lockout answer; amended 2026-12-08: details, log scrubber, middleware hints)
+**Date:** 2026-11-30 (amended 2026-12-07: lockout answer; amended 2026-12-08: details, log scrubber, middleware hints, success writer)
 
 ## Context
 
@@ -104,6 +104,10 @@ code:
   own code picks the hint when apierr knows it (amended 2026-12-08, #319):
   a CSRF refusal is a 403 like a role denial, but its next step is a fresh
   token, not another account. A middleware 500 quotes the request ID.
+- `apierr.WriteJSON` writes a success body (amended 2026-12-08, #320). It
+  buffers the encoding, so a body that cannot be encoded becomes an
+  `internal` answer in this shape, logged with its request ID, instead of a
+  plain-text 500 from a product's local `writeJSON`.
 
 **Connect.**
 

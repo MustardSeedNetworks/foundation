@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -322,4 +323,52 @@ func TestConnectMeta(t *testing.T) {
 	if _, ok := got["message"]; ok {
 		t.Error("message belongs in the Connect error, not the metadata")
 	}
+}
+
+func TestWriteJSON(t *testing.T) {
+	t.Run("success writes the body with the status", func(t *testing.T) {
+		var l logged
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/x", nil)
+		apierr.WriteJSON(rec, req, l.logger(), http.StatusCreated, map[string]int{"id": 7})
+		if rec.Code != http.StatusCreated {
+			t.Errorf("status = %d, want 201", rec.Code)
+		}
+		if ct := rec.Header().Get("Content-Type"); ct != "application/json; charset=utf-8" {
+			t.Errorf("Content-Type = %q", ct)
+		}
+		if got := strings.TrimSpace(rec.Body.String()); got != `{"id":7}` {
+			t.Errorf("body = %q", got)
+		}
+		if l.buf.Len() != 0 {
+			t.Errorf("success logged: %s", l.buf.String())
+		}
+	})
+
+	t.Run("an encode failure is an internal fault in the fleet shape", func(t *testing.T) {
+		var l logged
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/x", nil)
+		apierr.WriteJSON(rec, req, l.logger(), http.StatusOK, map[string]float64{"ratio": math.NaN()})
+		if rec.Code != http.StatusInternalServerError {
+			t.Errorf("status = %d, want 500", rec.Code)
+		}
+		b := decode(t, rec)
+		if b.Code != apierr.Internal || !strings.Contains(b.Hint, b.RequestID) {
+			t.Errorf("body = %+v", b)
+		}
+		if b.RequestID == "" || rec.Header().Get("X-Request-ID") != b.RequestID {
+			t.Errorf("request id body %q header %q", b.RequestID, rec.Header().Get("X-Request-ID"))
+		}
+		if strings.Contains(rec.Body.String(), "NaN") || strings.Contains(rec.Body.String(), "ratio") {
+			t.Errorf("partial or raw body leaked: %s", rec.Body.String())
+		}
+		line := l.line(t)
+		if line["request_id"] != b.RequestID || line["level"] != "ERROR" {
+			t.Errorf("log line = %v, want ERROR with request_id %s", line, b.RequestID)
+		}
+		if !strings.Contains(l.buf.String(), "encode response body") {
+			t.Errorf("cause not logged: %s", l.buf.String())
+		}
+	})
 }

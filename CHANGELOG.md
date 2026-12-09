@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.36.0...v0.36.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **apierr:** choose a middleware refusal's hint from its code ([#354](https://github.com/MustardSeedNetworks/foundation/issues/354)) ([cf14279](https://github.com/MustardSeedNetworks/foundation/commit/cf14279f9862f93e656222f51d2116bc108914c1)), closes [#319](https://github.com/MustardSeedNetworks/foundation/issues/319)
+
 ## [0.36.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.35.3...v0.36.0) (2026-12-08)
 
 
