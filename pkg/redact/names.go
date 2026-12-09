@@ -14,11 +14,12 @@ import (
 var (
 	// substringWords are unambiguous: they name a credential wherever they
 	// appear in the key once its separators are removed, so passwords,
-	// dbPasswordHash, secretsFile, x_api_tokens, sessionid and dbpwd match.
+	// dbPasswordHash, secretsFile, x_api_tokens, sessionid and dbpwd match. A
+	// webhook URL carries its secret in the path (Slack, Teams).
 	substringWords = []string{
 		"password", "passwd", "passphrase", "passcode", "pwd", "secret", "token", "credential",
 		"cookie", "session", "bearer", "community", "authorization", "jwt",
-		"apikey", "accesskey", "privatekey",
+		"apikey", "accesskey", "privatekey", "webhook",
 	}
 
 	// wordOnly are ambiguous inside other words (spin, oauth, hotp): they

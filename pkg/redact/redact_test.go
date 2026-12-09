@@ -61,6 +61,7 @@ func TestString(t *testing.T) {
 		{"mid-word", "dbPasswordHash: x", "dbPasswordHash: [REDACTED]"},
 		{"dotted name", "snmp.community=public", "snmp.community=[REDACTED]"},
 		{"license key", "licenseKey=ABCD-EFGH", "licenseKey=[REDACTED]"},
+		{"webhook url", "alert webhook_url=https://hooks.example/XYZ sent", "alert webhook_url=[REDACTED] sent"},
 		{"not a credential name", "spinner=3 author=bob oauth_provider=gh", "spinner=3 author=bob oauth_provider=gh"},
 		{"aws secret", "aws_secret_access_key=ABC/def+123", "aws_secret_access_key=[REDACTED]"},
 		{"community", `msg="get" community=unknown-to-us`, `msg="get" community=[REDACTED]`},
