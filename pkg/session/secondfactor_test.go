@@ -304,3 +304,39 @@ func TestSecondFactor_PendingIsBoundedAndSwept(t *testing.T) {
 		t.Fatalf("expired pending state not swept: %d entries", got)
 	}
 }
+
+// Each pending token speaks for the account it was minted for, and only that
+// one: verify and the session both get the minted name, whichever token
+// finishes first.
+func TestSecondFactor_TokensAreBoundToTheirAccount(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	alice, err := f.m.BeginSecondFactor("alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bob, err := f.m.BeginSecondFactor("bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		token string
+		want  string
+	}{{bob.Token, "bob"}, {alice.Token, "alice"}} {
+		if user, err := f.m.PendingUser(tc.token); err != nil || user != tc.want {
+			t.Fatalf("PendingUser = %q, %v; want %q", user, err, tc.want)
+		}
+		var verified string
+		tok, err := f.m.FinishSecondFactor(tc.token, pass(&verified))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if verified != tc.want {
+			t.Errorf("verify was asked about %q, want %q", verified, tc.want)
+		}
+		c, err := f.m.Authenticate(tok.Access)
+		if err != nil || c.Username != tc.want {
+			t.Errorf("session speaks for %q (%v), want %q", c.Username, err, tc.want)
+		}
+	}
+}
