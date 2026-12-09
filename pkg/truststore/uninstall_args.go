@@ -28,6 +28,15 @@ func securityDeleteArgs(cert *x509.Certificate) []string {
 	return []string{"delete-certificate", "-Z", strings.ToUpper(hex.EncodeToString(sum[:])), "-t", systemKeychain}
 }
 
+// keychainItemMissing reports whether output from `security remove-trusted-cert`
+// or `security delete-certificate` says the item is not there: the certificate
+// has no admin trust settings (an operator removed the trust by hand) or is
+// already out of the keychain. Either way the state uninstall wants already
+// holds, so the caller treats it as done.
+func keychainItemMissing(out []byte) bool {
+	return strings.Contains(string(out), "The specified item could not be found in the keychain")
+}
+
 // removeScript deletes the LocalMachine\Root entries whose DER bytes equal the
 // certificate in TRUSTSTORE_DER_B64, comparing case-sensitively, and prints how
 // many it removed. It is a constant: the certificate travels in the
