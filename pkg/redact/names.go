@@ -106,7 +106,7 @@ var (
 	// assignedName is a name, an optional closing quote (JSON) and a
 	// separator: the start of a name=value, name: value or "name": value pair.
 	// [Key] decides whether the name is a credential's.
-	assignedName = regexp.MustCompile(`([A-Za-z0-9_.-]+)("?\s*[:=]\s*)`)
+	assignedName = regexp.MustCompile(`([A-Za-z0-9_.-]+)("?[ \t]*[:=][ \t]*)`)
 
 	// assignedValue is the value after the separator: a double- or
 	// single-quoted string, or a bare run that ends only at whitespace or &

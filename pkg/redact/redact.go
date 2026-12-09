@@ -82,10 +82,12 @@ func (r *Redactor) String(s string) string {
 		return parts[1] + " " + Placeholder
 	})
 	s = authority.ReplaceAllStringFunc(s, redactUserinfo)
-	s = r.replaceAssigned(s)
+	// Shapes first: a private key block after "key:" must go whole, not
+	// lose only its BEGIN line to the name=value rule.
 	for _, shape := range shapes {
 		s = shape.ReplaceAllString(s, Placeholder)
 	}
+	s = r.replaceAssigned(s)
 	return redactCards(s)
 }
 

@@ -66,3 +66,13 @@ func TestRedactorHandler(t *testing.T) {
 		t.Errorf("handler hid an attribute key a value-key name must not reach: %s", out)
 	}
 }
+
+// A private key after a name the redactor treats as a credential goes whole.
+func TestRedactorKeepsShapesWhole(t *testing.T) {
+	r := redact.New(redact.Options{Names: []string{"key"}})
+	text := "key:\n" + pem("", "MIIEvQIBADANBgkq") + "\nafter"
+	got := r.String(text)
+	if strings.Contains(got, "MIIEvQIBADANBgkq") || got != "key:\n[REDACTED]\nafter" {
+		t.Errorf("String(%q) = %q", text, got)
+	}
+}
