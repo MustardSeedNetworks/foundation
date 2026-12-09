@@ -23,6 +23,19 @@ func (f *fixture) begin(t *testing.T) session.Pending {
 	return p
 }
 
+var errWrongCode = errors.New("wrong code")
+
+// pass is a verify that accepts the factor of the account it is given and
+// records which account that was.
+func pass(got *string) func(string) error {
+	return func(username string) error {
+		*got = username
+		return nil
+	}
+}
+
+func accept(string) error { return nil }
+
 func TestSecondFactor_FinishOpensOneSession(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -33,9 +46,13 @@ func TestSecondFactor_FinishOpensOneSession(t *testing.T) {
 	if user, err := f.m.PendingUser(p.Token); err != nil || user != "admin" {
 		t.Fatalf("PendingUser = %q, %v", user, err)
 	}
-	tok, err := f.m.FinishSecondFactor(p.Token, "admin")
+	var verified string
+	tok, err := f.m.FinishSecondFactor(p.Token, pass(&verified))
 	if err != nil {
 		t.Fatalf("FinishSecondFactor: %v", err)
+	}
+	if verified != "admin" {
+		t.Errorf("verify was asked about %q, want the account the token was minted for", verified)
 	}
 	c, err := f.m.Authenticate(tok.Access)
 	if err != nil || c.Username != "admin" || c.Kind != session.KindBrowser {
@@ -73,7 +90,7 @@ func TestSecondFactor_PendingTokenIsNotASessionCredential(t *testing.T) {
 	if !f.valid(other.Access) {
 		t.Error("another session was disturbed")
 	}
-	if _, err := f.m.FinishSecondFactor(p.Token, "admin"); err != nil {
+	if _, err := f.m.FinishSecondFactor(p.Token, accept); err != nil {
 		t.Errorf("pending token lost by the refused uses: %v", err)
 	}
 
@@ -82,7 +99,7 @@ func TestSecondFactor_PendingTokenIsNotASessionCredential(t *testing.T) {
 		if _, err := f.m.PendingUser(tok); !errors.Is(err, session.ErrInvalidToken) {
 			t.Errorf("PendingUser accepted a %s token: %v", name, err)
 		}
-		if _, err := f.m.FinishSecondFactor(tok, "admin"); !errors.Is(err, session.ErrInvalidToken) {
+		if _, err := f.m.FinishSecondFactor(tok, accept); !errors.Is(err, session.ErrInvalidToken) {
 			t.Errorf("FinishSecondFactor accepted a %s token: %v", name, err)
 		}
 	}
@@ -90,7 +107,7 @@ func TestSecondFactor_PendingTokenIsNotASessionCredential(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.m.FinishSecondFactor(local.Token, "admin"); !errors.Is(err, session.ErrInvalidToken) {
+	if _, err := f.m.FinishSecondFactor(local.Token, accept); !errors.Is(err, session.ErrInvalidToken) {
 		t.Errorf("FinishSecondFactor accepted a local credential: %v", err)
 	}
 }
@@ -99,49 +116,40 @@ func TestSecondFactor_Refusals(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
-		// misuse runs between begin and finish and returns the username
-		// finish is called with.
-		misuse func(f *fixture, p session.Pending) string
+		// misuse runs between begin and finish.
+		misuse func(f *fixture, p session.Pending)
 	}{
-		{"replayed after a finish", func(f *fixture, p session.Pending) string {
-			if _, err := f.m.FinishSecondFactor(p.Token, "admin"); err != nil {
+		{"replayed after a finish", func(f *fixture, p session.Pending) {
+			if _, err := f.m.FinishSecondFactor(p.Token, accept); err != nil {
 				panic(err)
 			}
-			return "admin"
 		}},
-		{"spent by a wrong code", func(f *fixture, p session.Pending) string {
-			f.m.SpendPending(p.Token)
-			return "admin"
+		{"spent by a wrong code", func(f *fixture, p session.Pending) {
+			if _, err := f.m.FinishSecondFactor(p.Token, func(string) error { return errWrongCode }); !errors.Is(err, errWrongCode) {
+				panic(err)
+			}
 		}},
-		{"expired", func(f *fixture, _ session.Pending) string {
-			f.clock.Advance(session.PendingTTL)
-			return "admin"
-		}},
-		{"account epoch moved on", func(f *fixture, _ session.Pending) string {
-			f.epoch.Add(1)
-			return "admin"
-		}},
-		{"epoch unreadable", func(f *fixture, _ session.Pending) string {
-			f.epoch.Store(0)
-			return "admin"
-		}},
-		{"revoked with every session", func(f *fixture, _ session.Pending) string {
-			f.m.RevokeAll()
-			return "admin"
-		}},
-		{"wrong user", func(*fixture, session.Pending) string { return "root" }},
-		{"wrong user, same prefix", func(*fixture, session.Pending) string { return "admin2" }},
-		{"empty user", func(*fixture, session.Pending) string { return "" }},
+		{"expired", func(f *fixture, _ session.Pending) { f.clock.Advance(session.PendingTTL) }},
+		{"account epoch moved on", func(f *fixture, _ session.Pending) { f.epoch.Add(1) }},
+		{"epoch unreadable", func(f *fixture, _ session.Pending) { f.epoch.Store(0) }},
+		{"revoked with every session", func(f *fixture, _ session.Pending) { f.m.RevokeAll() }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t)
 			p := f.begin(t)
-			user := tt.misuse(f, p)
+			tt.misuse(f, p)
 			before := f.m.PendingEntries()
-			if _, err := f.m.FinishSecondFactor(p.Token, user); !errors.Is(err, session.ErrInvalidToken) {
+			called := false
+			if _, err := f.m.FinishSecondFactor(p.Token, func(string) error {
+				called = true
+				return nil
+			}); !errors.Is(err, session.ErrInvalidToken) {
 				t.Fatalf("FinishSecondFactor = %v, want ErrInvalidToken", err)
+			}
+			if called {
+				t.Error("verify ran for a refused token")
 			}
 			if _, err := f.m.PendingUser(p.Token); !errors.Is(err, session.ErrInvalidToken) {
 				t.Errorf("token still live after a refused finish: %v", err)
@@ -149,12 +157,27 @@ func TestSecondFactor_Refusals(t *testing.T) {
 			if f.m.PendingEntries() > before {
 				t.Error("a refusal added pending state")
 			}
-			// A refused finish is spent: even the right user cannot retry it.
+			// A refused finish is spent: it cannot be retried once the
+			// account is back to its minted epoch.
 			f.epoch.Store(1)
-			if _, err := f.m.FinishSecondFactor(p.Token, "admin"); !errors.Is(err, session.ErrInvalidToken) {
+			if _, err := f.m.FinishSecondFactor(p.Token, accept); !errors.Is(err, session.ErrInvalidToken) {
 				t.Errorf("a refused token was redeemable afterwards: %v", err)
 			}
 		})
+	}
+}
+
+// The epoch is checked again after verify, which runs outside the lock: a
+// recovery that lands while the code is being checked ends the login.
+func TestSecondFactor_EpochMovedDuringVerify(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	p := f.begin(t)
+	if _, err := f.m.FinishSecondFactor(p.Token, func(string) error {
+		f.epoch.Add(1)
+		return nil
+	}); !errors.Is(err, session.ErrInvalidToken) {
+		t.Fatalf("FinishSecondFactor = %v, want ErrInvalidToken", err)
 	}
 }
 
@@ -198,22 +221,53 @@ func TestSecondFactor_BeginFailsClosedWithoutEpoch(t *testing.T) {
 	}
 }
 
-func TestSecondFactor_ConcurrentFinishYieldsOneSession(t *testing.T) {
+// Concurrent requests on one token get one guess between them: the token is
+// claimed before verify runs, so a stolen or replayed pending token cannot be
+// used to try several codes at once.
+func TestSecondFactor_ConcurrentFinishGetsOneGuess(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t)
-	p := f.begin(t)
-	var wins atomic.Int32
-	var wg sync.WaitGroup
-	for range 16 {
-		wg.Go(func() {
-			if _, err := f.m.FinishSecondFactor(p.Token, "admin"); err == nil {
-				wins.Add(1)
+	for _, tt := range []struct {
+		name   string
+		verify error
+	}{
+		{"wrong codes", errWrongCode},
+		{"right codes", nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			p := f.begin(t)
+			var calls, wins atomic.Int32
+			start := make(chan struct{})
+			var wg sync.WaitGroup
+			for range 32 {
+				wg.Go(func() {
+					<-start
+					_, err := f.m.FinishSecondFactor(p.Token, func(string) error {
+						calls.Add(1)
+						return tt.verify
+					})
+					if err == nil {
+						wins.Add(1)
+					}
+				})
+			}
+			close(start)
+			wg.Wait()
+			if got := calls.Load(); got != 1 {
+				t.Fatalf("verify ran %d times, want exactly 1", got)
+			}
+			wantWins := int32(0)
+			if tt.verify == nil {
+				wantWins = 1
+			}
+			if got := wins.Load(); got != wantWins {
+				t.Fatalf("%d sessions opened, want %d", got, wantWins)
+			}
+			if f.m.PendingEntries() != 0 {
+				t.Fatal("the token survived its one guess")
 			}
 		})
-	}
-	wg.Wait()
-	if got := wins.Load(); got != 1 {
-		t.Fatalf("%d finishes succeeded, want exactly 1", got)
 	}
 }
 

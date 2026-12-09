@@ -2,11 +2,7 @@
 
 package session
 
-import (
-	"crypto/sha256"
-	"crypto/subtle"
-	"time"
-)
+import "time"
 
 const (
 	// PendingTTL is how long a correct password waits for its second factor.
@@ -60,8 +56,10 @@ func (m *Manager) BeginSecondFactor(username string) (Pending, error) {
 }
 
 // PendingUser returns the account a pending token was minted for, without
-// spending it, so the second-factor step knows whose factor to check (a
-// passkey challenge needs the account before the assertion arrives).
+// spending it, so a passkey challenge can name the account before the
+// assertion arrives. It is a read only: a second factor is checked through
+// [Manager.FinishSecondFactor], never between PendingUser and a later call,
+// or concurrent requests on one token would each get a guess.
 func (m *Manager) PendingUser(token string) (string, error) {
 	epoch := m.cfg.Epoch()
 	m.mu.Lock()
@@ -73,35 +71,43 @@ func (m *Manager) PendingUser(token string) (string, error) {
 	return p.username, nil
 }
 
-// SpendPending ends a pending token. The second-factor step calls it on a
-// wrong code, so one correct password buys one guess at the second factor,
-// not a window of guesses. Unknown tokens are ignored.
-func (m *Manager) SpendPending(token string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	delete(m.pending, hashToken(token))
-}
-
-// FinishSecondFactor spends a pending token and opens the session, after the
-// caller verified the second factor of username. The token works once,
-// whatever the outcome, and only for the account it was minted for, under
-// the account epoch it was minted in.
-func (m *Manager) FinishSecondFactor(token, username string) (Tokens, error) {
-	epoch := m.cfg.Epoch()
-	hash := hashToken(token)
-
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	p, err := m.livePendingLocked(hash, epoch)
-	delete(m.pending, hash)
+// FinishSecondFactor redeems a pending token. It claims the token under the
+// lock before anything else, so of any number of concurrent requests on one
+// token exactly one reaches verify; the others get [ErrInvalidToken]. verify
+// checks the second factor of the account the token was minted for (the
+// caller never names the account). One correct password therefore buys one
+// guess: the token is spent whatever verify answers, and verify's error is
+// returned unchanged. On success the session opens, provided the account
+// epoch has not moved on while verify ran.
+func (m *Manager) FinishSecondFactor(token string, verify func(username string) error) (Tokens, error) {
+	p, err := m.claimPending(token)
 	if err != nil {
 		return Tokens{}, err
 	}
-	want, got := sha256.Sum256([]byte(p.username)), sha256.Sum256([]byte(username))
-	if subtle.ConstantTimeCompare(want[:], got[:]) != 1 {
+	if err := verify(p.username); err != nil {
+		return Tokens{}, err
+	}
+	epoch := m.cfg.Epoch()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if epoch == 0 || epoch != p.epoch {
 		return Tokens{}, ErrInvalidToken
 	}
 	return m.startLocked(p.username, epoch, m.now())
+}
+
+// claimPending removes a live pending entry and returns it.
+func (m *Manager) claimPending(token string) (*pending, error) {
+	epoch := m.cfg.Epoch()
+	hash := hashToken(token)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p, err := m.livePendingLocked(hash, epoch)
+	if err != nil {
+		return nil, err
+	}
+	delete(m.pending, hash)
+	return p, nil
 }
 
 // livePendingLocked is the pending state behind hash while it is unexpired

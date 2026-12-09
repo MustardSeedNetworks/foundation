@@ -240,12 +240,15 @@ only check that admits a request.** Both additions live in the package:
   `PendingTTL` (5 minutes, a constant), is bound to the account epoch at mint
   and checked again at redemption, is ended by `RevokeAll`, and at most 64
   are held (the oldest is dropped; minting one needs the password).
+  `FinishSecondFactor(token, verify)` claims the token under the lock
+  before verify runs, so concurrent requests on one token get one call to
+  verify between them, and the token is spent whatever verify answers: one
+  password buys one guess. verify is handed the account the token was minted
+  for, so the caller cannot name another. The epoch is checked again after
+  verify, which runs outside the lock. A read-then-spend API was rejected in
+  review: concurrent requests could each pass the read and each try a code.
   `PendingUser` reads the account without spending the token, for a passkey
-  challenge. `SpendPending` ends it on a wrong code, so one password buys one
-  guess. `FinishSecondFactor` spends it whatever the outcome, refuses a
-  username other than the one it was minted for (compared in constant time),
-  and opens the session under the same lock, so two concurrent finishes
-  yield one session.
+  challenge only; no factor is checked between it and a later call.
 - **Local credential.** `IssueLocal` opens a session of `KindLocal`: one
   signed token with a `knd` claim, no refresh token, a `Local` result type
   that `SetCookies` cannot take, and a life of `LocalTTL` (24 hours, a
