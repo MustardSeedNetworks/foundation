@@ -41,10 +41,12 @@ var (
 	// fragment or whitespace; redactUserinfo finds the password in it.
 	authority = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s/?#]+`)
 
+	// privateKeyBlock is a PEM private key of any type, to the END line or,
+	// when the text was cut short, to the end of the text.
+	privateKeyBlock = regexp.MustCompile(
+		`-----BEGIN[ A-Z0-9]*PRIVATE KEY-----(?s:.*?)(?:-----END[ A-Z0-9]*PRIVATE KEY-----|$)`)
+
 	shapes = []*regexp.Regexp{
-		// PEM private keys of every type, to the END line or, when the text
-		// was cut short, to the end of the text.
-		regexp.MustCompile(`-----BEGIN[ A-Z0-9]*PRIVATE KEY-----(?s:.*?)(?:-----END[ A-Z0-9]*PRIVATE KEY-----|$)`),
 		// JSON Web Tokens.
 		regexp.MustCompile(`eyJ[A-Za-z0-9_-]*\.eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*`),
 		// Licence keys as pkg/license issues them.
@@ -69,7 +71,10 @@ var (
 // key: value, "key": "value"), private keys, licence keys, password hashes,
 // JWTs, cloud and forge tokens, Social Security numbers, email addresses and
 // payment card numbers.
-func String(s string) string {
+func String(s string) string { return std.String(s) }
+
+// String is [String] with the redactor's extra names.
+func (r *Redactor) String(s string) string {
 	s = bearer.ReplaceAllString(s, "${1} "+Placeholder)
 	s = basic.ReplaceAllStringFunc(s, func(m string) string {
 		parts := basic.FindStringSubmatch(m)
@@ -79,7 +84,12 @@ func String(s string) string {
 		return parts[1] + " " + Placeholder
 	})
 	s = authority.ReplaceAllStringFunc(s, redactUserinfo)
-	s = replaceAssigned(s)
+	// A private key block goes first and whole: after "key:" it must not
+	// lose only its BEGIN line to the name=value rule. The other shapes come
+	// after the pairs, so one (an email, a host) cannot swallow the name of a
+	// pair that follows it.
+	s = privateKeyBlock.ReplaceAllString(s, Placeholder)
+	s = r.replaceAssigned(s)
 	for _, shape := range shapes {
 		s = shape.ReplaceAllString(s, Placeholder)
 	}
@@ -90,8 +100,11 @@ func String(s string) string {
 // removes a credential named in prose ("community public refused"), which
 // error messages carry and ordinary log messages ("token refresh failed") must
 // keep. It is the scrubber for apierr.Resolver.
-func Cause(s string) string {
-	return spoken.ReplaceAllString(String(s), "${1}${2}"+Placeholder)
+func Cause(s string) string { return std.Cause(s) }
+
+// Cause is [Cause] with the redactor's extra names.
+func (r *Redactor) Cause(s string) string {
+	return spoken.ReplaceAllString(r.String(s), "${1}${2}"+Placeholder)
 }
 
 // redactUserinfo replaces the password in a URL's authority: everything
@@ -161,14 +174,17 @@ var sensitiveHeaders = map[string]bool{
 // Headers returns h flattened for logging, the value of each sensitive header
 // (the list above, or any name [Key] matches) replaced by [Placeholder] and
 // every other value passed through [String].
-func Headers(h http.Header) map[string]string {
+func Headers(h http.Header) map[string]string { return std.Headers(h) }
+
+// Headers is [Headers] with the redactor's extra names.
+func (r *Redactor) Headers(h http.Header) map[string]string {
 	out := make(map[string]string, len(h))
 	for name, values := range h {
-		if sensitiveHeaders[strings.ToLower(name)] || Key(name) {
+		if sensitiveHeaders[strings.ToLower(name)] || r.Key(name) {
 			out[name] = Placeholder
 			continue
 		}
-		out[name] = String(strings.Join(values, ", "))
+		out[name] = r.String(strings.Join(values, ", "))
 	}
 	return out
 }

@@ -40,18 +40,24 @@ var (
 // user_password, session_id, X-Api-Token, apiKey, userPin. The key is split
 // into words at punctuation and camelCase boundaries; ping, spinner and author
 // name nothing secret.
-func Key(key string) bool {
-	return keyMatches(key, "")
+func Key(key string) bool { return std.Key(key) }
+
+// Key is [Key] with the redactor's extra names.
+func (r *Redactor) Key(key string) bool {
+	return r.keyMatches(key, "")
 }
 
-// keyMatches is [Key] with one substring word left out.
-func keyMatches(key, except string) bool {
+// keyMatches is [Redactor.Key] with one built-in substring word left out.
+func (r *Redactor) keyMatches(key, except string) bool {
 	words := splitWords(key)
 	joined := strings.Join(words, "")
 	for _, w := range substringWords {
 		if w != except && strings.Contains(joined, w) {
 			return true
 		}
+	}
+	if containsAny(joined, r.names) {
+		return true
 	}
 	for _, p := range wordPairs {
 		if strings.Contains(joined, p[0]+p[1]) {
@@ -116,23 +122,23 @@ var (
 // error text says "persist sessions: disk full" about a simulation or login
 // session far more often than it quotes a session ID, which a structured
 // attribute (session_id) still hides.
-func credentialName(s string, start, end int) bool {
+func (r *Redactor) credentialName(s string, start, end int) bool {
 	if start > 0 && (s[start-1] == '/' || s[start-1] == '\\') {
 		return false
 	}
 	name := s[start:end]
-	return keyMatches(name[strings.LastIndexByte(name, '.')+1:], "session")
+	return r.keyMatches(name[strings.LastIndexByte(name, '.')+1:], "session")
 }
 
 // replaceAssigned masks the value of every pair whose name is a credential's,
 // keeping the name, the separator and the value's quotes. A pair whose name
 // is not a credential's is skipped without consuming its value, so the
 // credential in user=bob,password=x is still found.
-func replaceAssigned(s string) string {
+func (r *Redactor) replaceAssigned(s string) string {
 	var b strings.Builder
 	last := 0
 	for _, m := range assignedName.FindAllStringSubmatchIndex(s, -1) {
-		if m[0] < last || !credentialName(s, m[2], m[3]) {
+		if m[0] < last || !r.credentialName(s, m[2], m[3]) {
 			continue
 		}
 		valueStart := m[1]

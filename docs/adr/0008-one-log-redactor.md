@@ -69,6 +69,15 @@ products need lives once in foundation; the policy stays in the product.
   key. Every function is idempotent, because a cause scrubbed for one line is
   often logged again through the handler.
 
+A product whose old redaction named more fields than the shared vocabulary
+does makes a `redact.New(redact.Options{Names, ValueKeyNames})` redactor
+with those names and uses its methods and `NewHandler`, so no adoption
+redacts less than the copy it replaces. `Names` apply everywhere;
+`ValueKeyNames` only to keys inside a logged map or struct, which is how
+seed and stem keep redacting every map field containing "key" without
+hiding the config and cache keys they log as attributes. The package-level
+functions are a redactor with no extra names.
+
 `pkg/logsetup` builds the base handler: `ParseLevel` and `ParseFormat` (an
 unknown value is an error, not a silent "info"), and `NewHandler`, a text or
 JSON handler wrapped in `redact.Handler`. It returns the handler and never
