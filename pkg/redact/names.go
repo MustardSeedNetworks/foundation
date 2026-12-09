@@ -9,38 +9,41 @@ import (
 	"unicode"
 )
 
-// The credential vocabulary, the one source for both [Key] and the
-// key=value pattern in [String]. A name is split into words at punctuation and
-// camelCase boundaries (sessionId is session, id).
+// The credential vocabulary, the one matcher for attribute, map and header
+// keys and for the name in a free-text name=value pair.
 var (
-	// exactWords name a credential only as a whole word, because as a suffix
-	// they hide inside ordinary words: spin, oauth.
-	exactWords = []string{"pin", "pwd", "jwt", "auth", "otp"}
-
-	// suffixWords name a credential as a word or the end of one: csrftoken,
-	// mypassword, clientsecret.
-	suffixWords = []string{
-		"password", "passwd", "passphrase", "passcode", "secret", "token", "credential", "credentials",
-		"cookie", "session", "bearer", "community", "authorization", "apikey", "accesskey", "privatekey",
+	// substringWords are unambiguous: they name a credential wherever they
+	// appear in the key once its separators are removed, so passwords,
+	// dbPasswordHash, secretsFile, x_api_tokens, sessionid and dbpwd match.
+	substringWords = []string{
+		"password", "passwd", "passphrase", "passcode", "pwd", "secret", "token", "credential",
+		"cookie", "session", "bearer", "community", "authorization", "jwt",
+		"apikey", "accesskey", "privatekey",
 	}
 
-	// wordPairs name a credential as two adjacent words: api_key, clientId.
-	wordPairs = [][2]string{{"api", "key"}, {"access", "key"}, {"private", "key"}, {"client", "id"}}
+	// wordOnly are ambiguous inside other words (spin, oauth, hotp): they
+	// name a credential only as a whole word, singular or plural.
+	wordOnly = []string{"pin", "otp", "auth"}
+
+	// wordPairs name a credential as two adjacent words: client_id, clientId.
+	wordPairs = [][2]string{{"client", "id"}}
 )
 
 // Key reports whether a log attribute, map or header key names a secret:
-// user_password, session_id, X-Api-Token, apiKey. Matching is by word, so
-// ping, spinner, author and tokens_total name nothing secret.
+// user_password, session_id, X-Api-Token, apiKey, userPin. The key is split
+// into words at punctuation and camelCase boundaries; ping, spinner and author
+// name nothing secret.
 func Key(key string) bool {
 	words := splitWords(key)
-	for i, w := range words {
-		if slices.Contains(exactWords, w) {
+	joined := strings.Join(words, "")
+	for _, w := range substringWords {
+		if strings.Contains(joined, w) {
 			return true
 		}
-		for _, s := range suffixWords {
-			if strings.HasSuffix(w, s) {
-				return true
-			}
+	}
+	for i, w := range words {
+		if slices.Contains(wordOnly, w) || slices.Contains(wordOnly, strings.TrimSuffix(w, "s")) {
+			return true
 		}
 		if i+1 < len(words) && slices.Contains(wordPairs, [2]string{w, words[i+1]}) {
 			return true
@@ -79,23 +82,51 @@ func splitWords(key string) []string {
 	return words
 }
 
-// credentialNamePattern is a regexp that matches a credential name ending
-// where it is matched, built from the vocabulary above. A suffix word may be
-// glued to its prefix (db_password, csrftoken); an exact word or pair must
-// start a word (user_pin, not spin).
-func credentialNamePattern() string {
-	exact := slices.Clone(exactWords)
-	for _, p := range wordPairs {
-		exact = append(exact, p[0]+`[_.-]?`+p[1])
-	}
-	exact = append(exact, `access[_.-]?key[_.-]?id`)
-	return `\b(?:[A-Za-z0-9]+[_.-])*(?:` + strings.Join(exact, "|") + `)` +
-		`|[A-Za-z0-9_.-]*(?:` + strings.Join(suffixWords, "|") + `)`
-}
+var (
+	// assignedName is a name, an optional closing quote (JSON) and a
+	// separator: the start of a name=value, name: value or "name": value pair.
+	// [Key] decides whether the name is a credential's.
+	assignedName = regexp.MustCompile(`([A-Za-z0-9_.-]+)("?\s*[:=]\s*)`)
 
-// assignment is a credential name, an optional closing quote (JSON), a
-// separator, then the value: a double- or single-quoted string, or a bare run
-// that ends only at whitespace or & (a query string).
-var assignment = regexp.MustCompile(`(?i)(` + credentialNamePattern() + `)` +
-	`("?\s*[:=]\s*)` +
-	`("(?:[^"\\]|\\.)*"|'[^']*'|[^\s&]+)`)
+	// assignedValue is the value after the separator: a double- or
+	// single-quoted string, or a bare run that ends only at whitespace or &
+	// (a query string).
+	assignedValue = regexp.MustCompile(`^(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s&]+)`)
+)
+
+// replaceAssigned masks the value of every pair whose name is a credential's,
+// keeping the name, the separator and the value's quotes. A pair whose name
+// is not a credential's is skipped without consuming its value, so the
+// credential in user=bob,password=x is still found.
+func replaceAssigned(s string) string {
+	var b strings.Builder
+	last := 0
+	for _, m := range assignedName.FindAllStringSubmatchIndex(s, -1) {
+		if m[0] < last || !Key(s[m[2]:m[3]]) {
+			continue
+		}
+		valueStart := m[1]
+		loc := assignedValue.FindStringIndex(s[valueStart:])
+		if loc == nil {
+			continue
+		}
+		valueEnd := valueStart + loc[1]
+		if schemeAlreadyRedacted(s[valueStart:valueEnd], s[valueEnd:]) {
+			continue
+		}
+		b.WriteString(s[last:valueStart])
+		if q := s[valueStart]; q == '"' || q == '\'' {
+			b.WriteByte(q)
+			b.WriteString(Placeholder)
+			b.WriteByte(q)
+		} else {
+			b.WriteString(Placeholder)
+		}
+		last = valueEnd
+	}
+	if last == 0 {
+		return s
+	}
+	b.WriteString(s[last:])
+	return b.String()
+}

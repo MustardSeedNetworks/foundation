@@ -53,6 +53,14 @@ func TestString(t *testing.T) {
 		{"client id", "clientId=abc", "clientId=[REDACTED]"},
 		{"aws access key id", "aws_access_key_id=AKID", "aws_access_key_id=[REDACTED]"},
 		{"glued token name", "csrftoken=abc", "csrftoken=[REDACTED]"},
+		{"camel pwd", "userPwd=abc", "userPwd=[REDACTED]"},
+		{"glued pwd", "dbpwd=abc", "dbpwd=[REDACTED]"},
+		{"camel pin", "userPin=1234", "userPin=[REDACTED]"},
+		{"camel aws key id", "awsAccessKeyId=AKID", "awsAccessKeyId=[REDACTED]"},
+		{"plural", "tokens=a,b", "tokens=[REDACTED]"},
+		{"mid-word", "dbPasswordHash: x", "dbPasswordHash: [REDACTED]"},
+		{"dotted name", "snmp.community=public", "snmp.community=[REDACTED]"},
+		{"not a credential name", "spinner=3 author=bob oauth_provider=gh", "spinner=3 author=bob oauth_provider=gh"},
 		{"aws secret", "aws_secret_access_key=ABC/def+123", "aws_secret_access_key=[REDACTED]"},
 		{"community", `msg="get" community=unknown-to-us`, `msg="get" community=[REDACTED]`},
 		{"json pair", `{"password":"hunter2","user":"bob"}`, `{"password":"[REDACTED]","user":"bob"}`},
@@ -144,6 +152,9 @@ func TestString(t *testing.T) {
 		// URL credentials.
 		{"url password", "dial postgres://admin:s3cret@db:5432/x failed", "dial postgres://admin:[REDACTED]@db:5432/x failed"},
 		{"url password, no user", "https://:tok@host/", "https://:[REDACTED]@host/"},
+		{"url password with @", "ftp://u:p@ss@word@host/f", "ftp://u:[REDACTED]@host/f"},
+		{"url password with :", "ssh://u:a:b:c@host", "ssh://u:[REDACTED]@host"},
+		{"url password percent-encoded", "https://u:p%40ss@host?x=1", "https://u:[REDACTED]@host?x=1"},
 		{"url without a password", "https://user@host/path", "https://user@host/path"},
 
 		// Left alone.
@@ -152,8 +163,8 @@ func TestString(t *testing.T) {
 		{"username", "username=admin", "username=admin"},
 		{"status", "status=active", "status=active"},
 		{"address", `msg="listening" addr=0.0.0.0:8445`, `msg="listening" addr=0.0.0.0:8445`},
-		{"name not ending at the separator", "password_hash=argon2id", "password_hash=argon2id"},
-		{"count", "token_count=3", "token_count=3"},
+		{"password hash", "password_hash=argon2id", "password_hash=[REDACTED]"},
+		{"user before a password", "user=bob,password=x", "user=bob,password=[REDACTED]"},
 		{"prose stays in ordinary messages", "token refresh failed", "token refresh failed"},
 	}
 	for _, tt := range tests {
@@ -237,6 +248,8 @@ func TestKey(t *testing.T) {
 		"session_id", "session_token", "jwt_secret", "db_password", "user_token", "oauth_token",
 		"bearer_token", "snmp.community", "pin", "user_pin", "X-Api-Token", "apiKey", "APIKey", "authToken",
 		"csrftoken", "clientId", "client-id", "access-key", "otp", "tokenCount",
+		"passwords", "dbPasswordHash", "secretsFile", "x_api_tokens", "tokens", "secrets", "sessionid",
+		"dbpwd", "userPwd", "userPin", "pins", "awsAccessKeyId", "tokens_total", "Cookies",
 	}
 	for _, key := range sensitive {
 		if !redact.Key(key) {
@@ -245,7 +258,8 @@ func TestKey(t *testing.T) {
 	}
 	for _, key := range []string{
 		"username", "email", "id", "name", "count", "status", "path", "method", "duration",
-		"timestamp", "key", "defKey", "ping", "spinner", "author", "tokens_total", "scenario", "keyboard",
+		"timestamp", "key", "defKey", "ping", "spinner", "author", "scenario", "keyboard",
+		"oauth_provider", "hotp_window", "pinned", "clientName",
 	} {
 		if redact.Key(key) {
 			t.Errorf("Key(%q) = true, want false", key)

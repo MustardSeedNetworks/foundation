@@ -30,7 +30,8 @@ products need lives once in foundation; the policy stays in the product.
 `pkg/redact` holds the mechanism:
 
 - `String` removes credential shapes from free text: bearer and basic
-  credentials, the password in a URL (`scheme://user:pass@host`), a value
+  credentials, the password in a URL (`scheme://user:pass@host`, up to the
+  last `@` so a password holding `@` goes whole), a value
   assigned to a credential name in any of the forms logs use (`k=v`, `k: v`,
   `"k": "v"`, quoted values), PEM private keys of every
   type (to the end of the text when cut short), JWTs, AWS, GitHub and GitLab
@@ -44,12 +45,16 @@ products need lives once in foundation; the policy stays in the product.
 - `Values` removes secret values the product knows, verbatim, Go-quoted,
   JSON-escaped and URL-escaped, in one longest-first pass; a secret shorter
   than four bytes only as a whole token.
-- `Key` is the one credential vocabulary: it judges attribute, map and header
-  keys word by word (`user_pin`, `apiKey`, `X-Api-Token` yes; `ping`, `author`
-  no), and the key=value pattern in `String` is generated from the same list.
+- `Key` is the one credential matcher, for attribute, map and header keys and
+  for the name of every `name=value` pair `String` finds. The key is split at
+  punctuation and camelCase; unambiguous words (password, secret, token, pwd,
+  apikey, ...) match anywhere in it, so `passwords`, `dbPasswordHash` and
+  `sessionid` do; short ambiguous ones (pin, otp, auth) only as a whole word,
+  so `userPin` does and `spinner`, `author` and `oauth_provider` do not.
 - `Value`, `Map` and `Headers` cover structured data and fail closed: maps,
   `url.Values` and slices are walked recursively (to a depth bound), a
-  `*url.URL` loses its password, a struct is rendered through encoding/json and
+  `*url.URL` loses its password, bytes and named string types are rendered and
+  passed through `String`, `json.RawMessage` is decoded, a struct is rendered through encoding/json and
   walked so a field naming a secret is replaced, and a value that cannot be
   rendered is replaced whole. Only a bool, duration or time under a sensitive
   key is kept; a number can be a PIN.
@@ -74,6 +79,8 @@ log rotation, environment variable names and field renames.
 - niac and trellis gain handler-level redaction. An attribute whose key names
   a secret (`session`, `auth`, `token`, ...) now logs as `[REDACTED]`, so a
   product logs a non-secret under a key that does not name one.
+- A name that contains a credential word is now redacted where the old copies
+  kept it (`password_hash`, `token_count`).
 - seed stops redacting Luhn-invalid digit runs and the word after "basic";
   seed and stem keep the credential's name and the scheme word
   (`Bearer [REDACTED]`). Map keys are matched by the same rule as attribute

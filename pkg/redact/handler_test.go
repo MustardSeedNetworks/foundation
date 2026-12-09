@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -234,6 +235,33 @@ func TestHandlerRedactsEverythingUnderASensitiveGroup(t *testing.T) {
 	for _, leak := range []string{"bob-with", "bob-direct", "987654"} {
 		if strings.Contains(out, leak) {
 			t.Errorf("sensitive group leaks %q: %s", leak, out)
+		}
+	}
+}
+
+type rawBytes []byte
+
+type label string
+
+func TestValueRendersBytesAndNamedStrings(t *testing.T) {
+	const removed = "removed-value"
+	tests := []struct {
+		name string
+		in   any
+		want any
+	}{
+		{"byte slice", []byte("secret=" + removed), "secret=[REDACTED]"},
+		{"byte array", [12]byte{'t', 'o', 'k', 'e', 'n', '=', 'a', 'b', 'c', 'd', 'e', 'f'}, "token=[REDACTED]"},
+		{"named byte slice", rawBytes("password=" + removed), "password=[REDACTED]"},
+		{"named string", label("password=" + removed), "password=[REDACTED]"},
+		{"raw json", json.RawMessage(`{"password":"` + removed + `","n":1}`), map[string]any{"password": redact.Placeholder, "n": float64(1)}},
+		{"invalid raw json", json.RawMessage("token=" + removed), "token=[REDACTED]"},
+		{"ints", []int{1, 2}, []int{1, 2}},
+	}
+	for _, tt := range tests {
+		got := redact.Value(tt.in)
+		if fmt.Sprint(got) != fmt.Sprint(tt.want) {
+			t.Errorf("%s: Value(%v) = %v, want %v", tt.name, tt.in, got, tt.want)
 		}
 	}
 }

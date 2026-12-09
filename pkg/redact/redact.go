@@ -37,8 +37,9 @@ var (
 	// basicCredential decides whether it is one.
 	basic = regexp.MustCompile(`(?i)\b(basic)\s+([A-Za-z0-9+/]+={0,2})`)
 
-	// userinfo is the password in a URL: scheme://user:password@host.
-	userinfo = regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*://[^/\s:@]*:)[^@\s/]+@`)
+	// authority is a URL's scheme and authority, up to the path, query,
+	// fragment or whitespace; redactUserinfo finds the password in it.
+	authority = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s/?#]+`)
 
 	shapes = []*regexp.Regexp{
 		// PEM private keys of every type, to the END line or, when the text
@@ -72,7 +73,7 @@ func String(s string) string {
 		}
 		return parts[1] + " " + Placeholder
 	})
-	s = userinfo.ReplaceAllString(s, "${1}"+Placeholder+"@")
+	s = authority.ReplaceAllStringFunc(s, redactUserinfo)
 	s = replaceAssigned(s)
 	for _, shape := range shapes {
 		s = shape.ReplaceAllString(s, Placeholder)
@@ -88,32 +89,20 @@ func Cause(s string) string {
 	return spoken.ReplaceAllString(String(s), "${1}${2}"+Placeholder)
 }
 
-// replaceAssigned masks the value of every credential assignment, keeping the
-// name, the separator and the value's quotes.
-func replaceAssigned(s string) string {
-	matches := assignment.FindAllStringSubmatchIndex(s, -1)
-	if matches == nil {
-		return s
+// redactUserinfo replaces the password in a URL's authority: everything
+// between the first ':' after the user name and the last '@', so a password
+// holding '@' or ':' is removed whole.
+func redactUserinfo(auth string) string {
+	start := strings.Index(auth, "://") + len("://")
+	at := strings.LastIndexByte(auth, '@')
+	if at < start {
+		return auth
 	}
-	var b strings.Builder
-	last := 0
-	for _, m := range matches {
-		valueStart, valueEnd := m[6], m[7]
-		if schemeAlreadyRedacted(s[valueStart:valueEnd], s[valueEnd:]) {
-			continue
-		}
-		b.WriteString(s[last:valueStart])
-		if q := s[valueStart]; q == '"' || q == '\'' {
-			b.WriteByte(q)
-			b.WriteString(Placeholder)
-			b.WriteByte(q)
-		} else {
-			b.WriteString(Placeholder)
-		}
-		last = valueEnd
+	colon := strings.IndexByte(auth[start:at], ':')
+	if colon < 0 {
+		return auth
 	}
-	b.WriteString(s[last:])
-	return b.String()
+	return auth[:start+colon+1] + Placeholder + auth[at:]
 }
 
 // schemeAlreadyRedacted reports whether an assigned value is an

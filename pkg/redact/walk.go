@@ -24,12 +24,13 @@ func Map(m map[string]any) map[string]any {
 
 // Value returns v as it may be logged:
 //
-//   - a string, []byte, error or [fmt.Stringer] is rendered and passed through
-//     [String];
+//   - a string, byte slice or array, error or [fmt.Stringer] is rendered and
+//     passed through [String] (a named string or byte type too), and
+//     json.RawMessage is decoded and walked;
 //   - a *url.URL loses its password;
 //   - headers, url.Values and maps are copied with every sensitive key's value
 //     replaced, and slices element by element, all recursively;
-//   - a bool or number, or a slice or array of them, is kept;
+//   - a bool or number, or a slice or array of numbers or bools, is kept;
 //   - anything else (a struct) is rendered through encoding/json and walked
 //     like a map, so a field that names a secret is replaced. A value that
 //     cannot be rendered is replaced whole.
@@ -46,8 +47,12 @@ func walk(v any, depth int) any {
 		return nil
 	case string:
 		return String(t)
-	case []byte:
-		return String(string(t))
+	case json.RawMessage:
+		var decoded any
+		if err := json.Unmarshal(t, &decoded); err != nil {
+			return String(string(t))
+		}
+		return walk(decoded, depth+1)
 	case *url.URL:
 		if t == nil {
 			return nil
@@ -82,8 +87,18 @@ func walk(v any, depth int) any {
 		}
 		return out
 	}
-	if rv := reflect.ValueOf(v); scalarKind(rv.Kind()) ||
-		((rv.Kind() == reflect.Slice || rv.Kind() == reflect.Array) && scalarKind(rv.Type().Elem().Kind())) {
+	rv := reflect.ValueOf(v)
+	switch {
+	case rv.Kind() == reflect.String:
+		return String(rv.String())
+	case isList(rv) && rv.Type().Elem().Kind() == reflect.Uint8:
+		if rv.Kind() == reflect.Array {
+			addressable := reflect.New(rv.Type()).Elem()
+			addressable.Set(rv)
+			rv = addressable.Slice(0, addressable.Len())
+		}
+		return String(string(rv.Bytes()))
+	case scalarKind(rv.Kind()), isList(rv) && scalarKind(rv.Type().Elem().Kind()):
 		return v
 	}
 	if s, ok := v.(fmt.Stringer); ok {
@@ -128,6 +143,10 @@ func walkMultiMap(m map[string][]string, depth int) map[string]any {
 		out[k] = walk(values, depth+1)
 	}
 	return out
+}
+
+func isList(rv reflect.Value) bool {
+	return rv.Kind() == reflect.Slice || rv.Kind() == reflect.Array
 }
 
 func scalarKind(k reflect.Kind) bool {
