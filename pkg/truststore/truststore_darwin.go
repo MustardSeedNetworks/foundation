@@ -38,12 +38,13 @@ func installPlatform(ctx context.Context, _ string, cd certData) (Result, error)
 // uninstallPlatform drops the admin trust settings for exactly this
 // certificate (remove-trusted-cert matches on the certificate data), then
 // deletes it from the keychain by SHA-256 hash, never by name: another
-// certificate with the same common name must survive.
+// certificate with the same common name must survive. A certificate with no
+// trust settings, or already gone from the keychain, counts as removed.
 func uninstallPlatform(ctx context.Context, _ string, cd certData) (Result, error) {
 	err := withTempCert(cd.pem, func(path string) error {
 		cmd := exec.CommandContext(ctx, "security", "remove-trusted-cert", "-d", path)
 		out, err := cmd.CombinedOutput()
-		if err != nil {
+		if err != nil && !keychainItemMissing(out) {
 			return fmt.Errorf("security remove-trusted-cert: %s: %w", trimError(out), err)
 		}
 		return nil
@@ -53,7 +54,7 @@ func uninstallPlatform(ctx context.Context, _ string, cd certData) (Result, erro
 	}
 	args := securityDeleteArgs(cd.cert)
 	out, err := exec.CommandContext(ctx, "security", args...).CombinedOutput()
-	if err != nil {
+	if err != nil && !keychainItemMissing(out) {
 		return Result{}, fmt.Errorf("security %s: %s: %w", strings.Join(args, " "), trimError(out), err)
 	}
 	return Result{Stores: []string{darwinStore}}, nil
