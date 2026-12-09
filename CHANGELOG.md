@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.39.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.38.1...v0.39.0) (2026-12-09)
+
+
+### Features
+
+* **ratelimit:** shared per-client limiter and client address ([#366](https://github.com/MustardSeedNetworks/foundation/issues/366)) ([d5fbd63](https://github.com/MustardSeedNetworks/foundation/commit/d5fbd63670877776400f7c0abf2ec683d4d957f4))
+
 ## [0.38.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.38.0...v0.38.1) (2026-12-09)
 
 
