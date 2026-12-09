@@ -41,10 +41,12 @@ var (
 	// fragment or whitespace; redactUserinfo finds the password in it.
 	authority = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s/?#]+`)
 
+	// privateKeyBlock is a PEM private key of any type, to the END line or,
+	// when the text was cut short, to the end of the text.
+	privateKeyBlock = regexp.MustCompile(
+		`-----BEGIN[ A-Z0-9]*PRIVATE KEY-----(?s:.*?)(?:-----END[ A-Z0-9]*PRIVATE KEY-----|$)`)
+
 	shapes = []*regexp.Regexp{
-		// PEM private keys of every type, to the END line or, when the text
-		// was cut short, to the end of the text.
-		regexp.MustCompile(`-----BEGIN[ A-Z0-9]*PRIVATE KEY-----(?s:.*?)(?:-----END[ A-Z0-9]*PRIVATE KEY-----|$)`),
 		// JSON Web Tokens.
 		regexp.MustCompile(`eyJ[A-Za-z0-9_-]*\.eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*`),
 		// Licence keys as pkg/license issues them.
@@ -82,12 +84,15 @@ func (r *Redactor) String(s string) string {
 		return parts[1] + " " + Placeholder
 	})
 	s = authority.ReplaceAllStringFunc(s, redactUserinfo)
-	// Shapes first: a private key block after "key:" must go whole, not
-	// lose only its BEGIN line to the name=value rule.
+	// A private key block goes first and whole: after "key:" it must not
+	// lose only its BEGIN line to the name=value rule. The other shapes come
+	// after the pairs, so one (an email, a host) cannot swallow the name of a
+	// pair that follows it.
+	s = privateKeyBlock.ReplaceAllString(s, Placeholder)
+	s = r.replaceAssigned(s)
 	for _, shape := range shapes {
 		s = shape.ReplaceAllString(s, Placeholder)
 	}
-	s = r.replaceAssigned(s)
 	return redactCards(s)
 }
 
