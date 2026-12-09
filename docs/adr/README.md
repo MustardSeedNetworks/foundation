@@ -12,3 +12,4 @@ Accepted · Amended · Superseded.
 | [0004](0004-one-route-registrar-with-one-canonical-order.md) | One route registrar with one canonical order | Accepted |
 | [0005](0005-encrypted-credential-store.md) | One encrypted credential store for single-account products | Accepted |
 | [0006](0006-actionable-errors.md) | Actionable errors: one shape, logged at the write site | Amended |
+| [0007](0007-one-rate-limiter-and-client-address.md) | One rate limiter and one client address for the fleet | Accepted |
