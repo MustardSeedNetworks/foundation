@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.36.1...v0.37.0) (2026-12-09)
+
+
+### Features
+
+* **apierr:** WriteJSON answers an encode failure in the fleet shape ([#355](https://github.com/MustardSeedNetworks/foundation/issues/355)) ([2a6244c](https://github.com/MustardSeedNetworks/foundation/commit/2a6244c967b9a4e0d0df6621182ab561e770d8ac)), closes [#320](https://github.com/MustardSeedNetworks/foundation/issues/320)
+
 ## [0.36.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.36.0...v0.36.1) (2026-12-08)
 
 
