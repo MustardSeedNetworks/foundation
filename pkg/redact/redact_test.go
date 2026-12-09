@@ -60,6 +60,7 @@ func TestString(t *testing.T) {
 		{"plural", "tokens=a,b", "tokens=[REDACTED]"},
 		{"mid-word", "dbPasswordHash: x", "dbPasswordHash: [REDACTED]"},
 		{"dotted name", "snmp.community=public", "snmp.community=[REDACTED]"},
+		{"license key", "licenseKey=ABCD-EFGH", "licenseKey=[REDACTED]"},
 		{"not a credential name", "spinner=3 author=bob oauth_provider=gh", "spinner=3 author=bob oauth_provider=gh"},
 		{"aws secret", "aws_secret_access_key=ABC/def+123", "aws_secret_access_key=[REDACTED]"},
 		{"community", `msg="get" community=unknown-to-us`, `msg="get" community=[REDACTED]`},
@@ -250,6 +251,7 @@ func TestKey(t *testing.T) {
 		"csrftoken", "clientId", "client-id", "access-key", "otp", "tokenCount",
 		"passwords", "dbPasswordHash", "secretsFile", "x_api_tokens", "tokens", "secrets", "sessionid",
 		"dbpwd", "userPwd", "userPin", "pins", "awsAccessKeyId", "tokens_total", "Cookies",
+		"licenseKey", "X-Pan-Key", "ssh_key", "signingKey",
 	}
 	for _, key := range sensitive {
 		if !redact.Key(key) {
@@ -332,5 +334,29 @@ func TestMapBoundsDepth(t *testing.T) {
 	}
 	if !strings.Contains(fmt.Sprint(redact.Map(deep)), redact.Placeholder) {
 		t.Error("Map walked past its depth bound without replacing the rest")
+	}
+}
+
+// Ordinary error text must survive: a file or host name before a colon is not
+// a credential name.
+func TestStringKeepsOrdinaryErrors(t *testing.T) {
+	for _, in := range []string{
+		"open /var/lib/seed/credentials.enc: permission denied",
+		"dial tcp auth.example.com:8443: connection refused",
+		"load the API token file /etc/niac/tokens.json: open /etc/niac/tokens.json: no such file or directory",
+		`open C:\ProgramData\stem\secrets.db: access denied`,
+		"open credentials.enc: permission denied",
+	} {
+		if got := redact.String(in); got != in {
+			t.Errorf("String(%q) = %q, want it unchanged", in, got)
+		}
+	}
+	for _, in := range []string{
+		"open /var/lib/seed/credentials.enc: permission denied",
+		"dial tcp auth.example.com:8443: connection refused",
+	} {
+		if got := redact.Cause(in); got != in {
+			t.Errorf("Cause(%q) = %q, want it unchanged", in, got)
+		}
 	}
 }

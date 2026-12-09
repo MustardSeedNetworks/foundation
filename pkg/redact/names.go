@@ -25,8 +25,13 @@ var (
 	// name a credential only as a whole word, singular or plural.
 	wordOnly = []string{"pin", "otp", "auth"}
 
-	// wordPairs name a credential as two adjacent words: client_id, clientId.
-	wordPairs = [][2]string{{"client", "id"}}
+	// wordPairs name a credential as two adjacent words (client_id, clientId)
+	// or glued (licensekey). A bare "key" names nothing: cache and config keys
+	// are logged everywhere.
+	wordPairs = [][2]string{
+		{"client", "id"}, {"license", "key"}, {"signing", "key"}, {"encryption", "key"},
+		{"ssh", "key"}, {"master", "key"}, {"pan", "key"},
+	}
 )
 
 // Key reports whether a log attribute, map or header key names a secret:
@@ -38,6 +43,11 @@ func Key(key string) bool {
 	joined := strings.Join(words, "")
 	for _, w := range substringWords {
 		if strings.Contains(joined, w) {
+			return true
+		}
+	}
+	for _, p := range wordPairs {
+		if p[1] == "key" && strings.Contains(joined, p[0]+p[1]) {
 			return true
 		}
 	}
@@ -94,6 +104,19 @@ var (
 	assignedValue = regexp.MustCompile(`^(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s&]+)`)
 )
 
+// credentialName reports whether s[start:end], the name of a pair, names a
+// credential. Only its last dot-separated part is judged, so a host
+// (auth.example.com:8443) is not a name but snmp.community is, and a name
+// that ends a path (/etc/niac/tokens.json: no such file) is a file, not a
+// credential.
+func credentialName(s string, start, end int) bool {
+	if start > 0 && (s[start-1] == '/' || s[start-1] == '\\') {
+		return false
+	}
+	name := s[start:end]
+	return Key(name[strings.LastIndexByte(name, '.')+1:])
+}
+
 // replaceAssigned masks the value of every pair whose name is a credential's,
 // keeping the name, the separator and the value's quotes. A pair whose name
 // is not a credential's is skipped without consuming its value, so the
@@ -102,7 +125,7 @@ func replaceAssigned(s string) string {
 	var b strings.Builder
 	last := 0
 	for _, m := range assignedName.FindAllStringSubmatchIndex(s, -1) {
-		if m[0] < last || !Key(s[m[2]:m[3]]) {
+		if m[0] < last || !credentialName(s, m[2], m[3]) {
 			continue
 		}
 		valueStart := m[1]

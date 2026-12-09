@@ -51,13 +51,18 @@ products need lives once in foundation; the policy stays in the product.
   apikey, ...) match anywhere in it, so `passwords`, `dbPasswordHash` and
   `sessionid` do; short ambiguous ones (pin, otp, auth) only as a whole word,
   so `userPin` does and `spinner`, `author` and `oauth_provider` do not.
+  In free text only the last dot-separated part of a name is judged, and a
+  name that ends a path is a file name, so `auth.example.com:8443` and
+  `/etc/niac/tokens.json: no such file` keep their text.
 - `Value`, `Map` and `Headers` cover structured data and fail closed: maps,
   `url.Values` and slices are walked recursively (to a depth bound), a
   `*url.URL` loses its password, bytes and named string types are rendered and
   passed through `String`, `json.RawMessage` is decoded, a struct is rendered through encoding/json and
   walked so a field naming a secret is replaced, and a value that cannot be
   rendered is replaced whole. Only a bool, duration or time under a sensitive
-  key is kept; a number can be a PIN.
+  key is kept; a number can be a PIN. A value whose `Error`, `String` or
+  `MarshalJSON` panics is replaced, so a log call never panics, and integers
+  in a rendered struct keep their exact value.
 - `Handler` applies all of it to every slog record, resolving `LogValuer`s
   first, and replaces every attribute under a group whose name is a sensitive
   key. Every function is idempotent, because a cause scrubbed for one line is

@@ -3,6 +3,7 @@
 package redact
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -34,7 +35,15 @@ func Map(m map[string]any) map[string]any {
 //   - anything else (a struct) is rendered through encoding/json and walked
 //     like a map, so a field that names a secret is replaced. A value that
 //     cannot be rendered is replaced whole.
-func Value(v any) any {
+//
+// A value whose Error, String or MarshalJSON panics is replaced whole, so a
+// log call never takes the process down.
+func Value(v any) (out any) {
+	defer func() {
+		if recover() != nil {
+			out = Placeholder
+		}
+	}()
 	return walk(v, 0)
 }
 
@@ -42,9 +51,15 @@ func walk(v any, depth int) any {
 	if depth > maxDepth {
 		return Placeholder
 	}
-	switch t := v.(type) {
-	case nil:
+	if rv := reflect.ValueOf(v); v == nil || (rv.Kind() == reflect.Pointer && rv.IsNil()) {
 		return nil
+	}
+	switch t := v.(type) {
+	case json.Number:
+		if String(string(t)) != string(t) {
+			return Placeholder
+		}
+		return t
 	case string:
 		return String(t)
 	case json.RawMessage:
@@ -54,9 +69,6 @@ func walk(v any, depth int) any {
 		}
 		return walk(decoded, depth+1)
 	case *url.URL:
-		if t == nil {
-			return nil
-		}
 		return String(t.Redacted())
 	case error:
 		return String(t.Error())
@@ -114,8 +126,10 @@ func walkRendered(v any, depth int) any {
 	if err != nil {
 		return Placeholder
 	}
+	decoder := json.NewDecoder(bytes.NewReader(encoded))
+	decoder.UseNumber()
 	var decoded any
-	if err := json.Unmarshal(encoded, &decoded); err != nil {
+	if err := decoder.Decode(&decoded); err != nil {
 		return Placeholder
 	}
 	return walk(decoded, depth+1)

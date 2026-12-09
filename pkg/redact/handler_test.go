@@ -265,3 +265,48 @@ func TestValueRendersBytesAndNamedStrings(t *testing.T) {
 		}
 	}
 }
+
+type nilErr struct{}
+
+func (*nilErr) Error() string { panic("nil receiver") }
+
+type nilStringer struct{ s string }
+
+func (n *nilStringer) String() string { return n.s }
+
+type badJSON struct{ A int }
+
+func (badJSON) MarshalJSON() ([]byte, error) { panic("marshal") }
+
+func TestValueNeverPanics(t *testing.T) {
+	var buf bytes.Buffer
+	logger := jsonLogger(&buf)
+	logger.Info("x",
+		"typedNilErr", (*nilErr)(nil),
+		"nilStringer", (*nilStringer)(nil),
+		"badJSON", badJSON{A: 1},
+		"panicErr", &nilErr{},
+	)
+	record := decode(t, &buf)
+	if record["typedNilErr"] != nil || record["nilStringer"] != nil {
+		t.Errorf("typed nils = %v, %v; want null", record["typedNilErr"], record["nilStringer"])
+	}
+	if record["badJSON"] != redact.Placeholder || record["panicErr"] != redact.Placeholder {
+		t.Errorf("panicking values = %v, %v; want the placeholder", record["badJSON"], record["panicErr"])
+	}
+}
+
+func TestValueKeepsLargeIntegersInStructs(t *testing.T) {
+	type sample struct {
+		Big  int64
+		Card int64
+	}
+	got := redact.Value(sample{Big: 9007199254740993, Card: 4111111111111111})
+	m := got.(map[string]any)
+	if fmt.Sprint(m["Big"]) != "9007199254740993" {
+		t.Errorf("Big = %v, want the exact integer past 2^53", m["Big"])
+	}
+	if m["Card"] != redact.Placeholder {
+		t.Errorf("Card = %v, want a card number replaced", m["Card"])
+	}
+}
