@@ -54,6 +54,7 @@ func TestString(t *testing.T) {
 		{"aws access key id", "aws_access_key_id=AKID", "aws_access_key_id=[REDACTED]"},
 		{"glued token name", "csrftoken=abc", "csrftoken=[REDACTED]"},
 		{"camel pwd", "userPwd=abc", "userPwd=[REDACTED]"},
+		{"session token", "session_token=abc", "session_token=[REDACTED]"},
 		{"glued pwd", "dbpwd=abc", "dbpwd=[REDACTED]"},
 		{"camel pin", "userPin=1234", "userPin=[REDACTED]"},
 		{"camel aws key id", "awsAccessKeyId=AKID", "awsAccessKeyId=[REDACTED]"},
@@ -350,6 +351,8 @@ func TestStringKeepsOrdinaryErrors(t *testing.T) {
 		"load the API token file /etc/niac/tokens.json: open /etc/niac/tokens.json: no such file or directory",
 		`open C:\ProgramData\stem\secrets.db: access denied`,
 		"open credentials.enc: permission denied",
+		"persist sessions: disk full",
+		"session: not found",
 	} {
 		if got := redact.String(in); got != in {
 			t.Errorf("String(%q) = %q, want it unchanged", in, got)

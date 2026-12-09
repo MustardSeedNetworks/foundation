@@ -41,10 +41,15 @@ var (
 // into words at punctuation and camelCase boundaries; ping, spinner and author
 // name nothing secret.
 func Key(key string) bool {
+	return keyMatches(key, "")
+}
+
+// keyMatches is [Key] with one substring word left out.
+func keyMatches(key, except string) bool {
 	words := splitWords(key)
 	joined := strings.Join(words, "")
 	for _, w := range substringWords {
-		if strings.Contains(joined, w) {
+		if w != except && strings.Contains(joined, w) {
 			return true
 		}
 	}
@@ -107,13 +112,16 @@ var (
 // credential. Only its last dot-separated part is judged, so a host
 // (auth.example.com:8443) is not a name but snmp.community is, and a name
 // that ends a path (/etc/niac/tokens.json: no such file) is a file, not a
-// credential.
+// credential. "session" alone does not make a name a credential's here:
+// error text says "persist sessions: disk full" about a simulation or login
+// session far more often than it quotes a session ID, which a structured
+// attribute (session_id) still hides.
 func credentialName(s string, start, end int) bool {
 	if start > 0 && (s[start-1] == '/' || s[start-1] == '\\') {
 		return false
 	}
 	name := s[start:end]
-	return Key(name[strings.LastIndexByte(name, '.')+1:])
+	return keyMatches(name[strings.LastIndexByte(name, '.')+1:], "session")
 }
 
 // replaceAssigned masks the value of every pair whose name is a credential's,
