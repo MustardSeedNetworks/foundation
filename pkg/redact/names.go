@@ -25,11 +25,12 @@ var (
 	// name a credential only as a whole word, singular or plural.
 	wordOnly = []string{"pin", "otp", "auth"}
 
-	// wordPairs name a credential as two adjacent words (client_id, clientId)
-	// or glued (licensekey). A bare "key" names nothing: cache and config keys
-	// are logged everywhere.
+	// wordPairs name a credential as two adjacent words (license_key,
+	// signingKey) or glued (licensekey). A bare "key" names nothing: cache and
+	// config keys are logged everywhere. A client ID is a public identifier
+	// (OAuth publishes it), and products log their own client IDs.
 	wordPairs = [][2]string{
-		{"client", "id"}, {"license", "key"}, {"signing", "key"}, {"encryption", "key"},
+		{"license", "key"}, {"signing", "key"}, {"encryption", "key"},
 		{"ssh", "key"}, {"master", "key"}, {"pan", "key"},
 	}
 )
@@ -47,15 +48,12 @@ func Key(key string) bool {
 		}
 	}
 	for _, p := range wordPairs {
-		if p[1] == "key" && strings.Contains(joined, p[0]+p[1]) {
+		if strings.Contains(joined, p[0]+p[1]) {
 			return true
 		}
 	}
-	for i, w := range words {
+	for _, w := range words {
 		if slices.Contains(wordOnly, w) || slices.Contains(wordOnly, strings.TrimSuffix(w, "s")) {
-			return true
-		}
-		if i+1 < len(words) && slices.Contains(wordPairs, [2]string{w, words[i+1]}) {
 			return true
 		}
 	}

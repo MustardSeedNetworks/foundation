@@ -50,7 +50,7 @@ func TestString(t *testing.T) {
 		{"pin", "pin=1234", "pin=[REDACTED]"},
 		{"prefixed pin", "user_pin=1234", "user_pin=[REDACTED]"},
 		{"pin inside a word", "spin=3", "spin=3"},
-		{"client id", "clientId=abc", "clientId=[REDACTED]"},
+		{"client id is public", "clientId=abc", "clientId=abc"},
 		{"aws access key id", "aws_access_key_id=AKID", "aws_access_key_id=[REDACTED]"},
 		{"glued token name", "csrftoken=abc", "csrftoken=[REDACTED]"},
 		{"camel pwd", "userPwd=abc", "userPwd=[REDACTED]"},
@@ -248,7 +248,7 @@ func TestKey(t *testing.T) {
 		"community", "user_password", "password_hash", "auth_token", "api_key_value", "my_apikey_value",
 		"session_id", "session_token", "jwt_secret", "db_password", "user_token", "oauth_token",
 		"bearer_token", "snmp.community", "pin", "user_pin", "X-Api-Token", "apiKey", "APIKey", "authToken",
-		"csrftoken", "clientId", "client-id", "access-key", "otp", "tokenCount",
+		"csrftoken", "access-key", "otp", "tokenCount",
 		"passwords", "dbPasswordHash", "secretsFile", "x_api_tokens", "tokens", "secrets", "sessionid",
 		"dbpwd", "userPwd", "userPin", "pins", "awsAccessKeyId", "tokens_total", "Cookies",
 		"licenseKey", "X-Pan-Key", "ssh_key", "signingKey",
@@ -261,7 +261,7 @@ func TestKey(t *testing.T) {
 	for _, key := range []string{
 		"username", "email", "id", "name", "count", "status", "path", "method", "duration",
 		"timestamp", "key", "defKey", "ping", "spinner", "author", "scenario", "keyboard",
-		"oauth_provider", "hotp_window", "pinned", "clientName",
+		"oauth_provider", "hotp_window", "pinned", "clientName", "client_id",
 	} {
 		if redact.Key(key) {
 			t.Errorf("Key(%q) = true, want false", key)

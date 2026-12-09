@@ -85,7 +85,8 @@ log rotation, environment variable names and field renames.
   a secret (`session`, `auth`, `token`, ...) now logs as `[REDACTED]`, so a
   product logs a non-secret under a key that does not name one.
 - A name that contains a credential word is now redacted where the old copies
-  kept it (`password_hash`, `token_count`).
+  kept it (`password_hash`, `token_count`). A client ID is not a credential (it
+  is a public identifier), so `client_id=` is no longer redacted in free text.
 - seed stops redacting Luhn-invalid digit runs and the word after "basic";
   seed and stem keep the credential's name and the scheme word
   (`Bearer [REDACTED]`). Map keys are matched by the same rule as attribute
