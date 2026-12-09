@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.42.2](https://github.com/MustardSeedNetworks/foundation/compare/v0.42.1...v0.42.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **truststore:** treat missing keychain item as already removed on macOS ([#382](https://github.com/MustardSeedNetworks/foundation/issues/382)) ([4581a5a](https://github.com/MustardSeedNetworks/foundation/commit/4581a5aa01529b811eb146d77a35f74d4b01b454))
+
 ## [0.42.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.42.0...v0.42.1) (2026-12-09)
 
 
