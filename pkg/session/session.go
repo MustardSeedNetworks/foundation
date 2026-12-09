@@ -17,6 +17,13 @@
 // The account epoch from pkg/credstore is checked on every request, so a
 // password change or recovery invalidates sessions even if a product forgets
 // to call [Manager.RevokeAll].
+//
+// Two credentials sit beside the browser session, and neither adds a second
+// way to authenticate. A pending second-factor token ([Manager.BeginSecondFactor])
+// is opaque and accepted only by the second-factor step; it can never
+// authenticate a request. A local credential ([Manager.IssueLocal]) is the
+// bearer a daemon publishes for its own command line; it is a session of
+// [KindLocal], verified by the same [Manager.Authenticate].
 package session
 
 import (
@@ -52,6 +59,7 @@ const (
 
 	refreshBytes = 32
 	idBytes      = 16
+	pendingBytes = 32
 )
 
 var (
@@ -123,12 +131,32 @@ type Tokens struct {
 	RefreshExpires time.Time
 }
 
+// Kind is what opened a session.
+type Kind uint8
+
+const (
+	// KindBrowser is a session opened by a completed login.
+	KindBrowser Kind = iota + 1
+	// KindLocal is the daemon's credential for its own command line.
+	KindLocal
+)
+
+// claim is the kind's value in the token. A browser token carries none, so
+// a token without the claim can only ever match a browser session.
+func (k Kind) claim() string {
+	if k == KindLocal {
+		return "local"
+	}
+	return ""
+}
+
 // Claims is a verified access token.
 type Claims struct {
 	Username  string
 	SessionID string
 	Epoch     uint64
 	Expires   time.Time
+	Kind      Kind
 }
 
 type claims struct {
@@ -136,10 +164,12 @@ type claims struct {
 
 	SessionID string `json:"sid"`
 	Epoch     uint64 `json:"epoch"`
+	Kind      string `json:"knd,omitempty"`
 }
 
 type session struct {
 	id       string
+	kind     Kind
 	username string
 	epoch    uint64
 	created  time.Time
@@ -160,8 +190,9 @@ type Manager struct {
 	now func() time.Time
 
 	mu       sync.Mutex
-	sessions map[string]*session // by session id
+	sessions map[string]*session // by session id, every kind
 	refresh  map[string]string   // refresh-token hash -> session id
+	pending  map[string]*pending // pending second-factor token hash -> state
 }
 
 // New returns a manager with the given policy.
@@ -174,6 +205,7 @@ func New(cfg Config) (*Manager, error) {
 		now:      cfg.Now,
 		sessions: make(map[string]*session),
 		refresh:  make(map[string]string),
+		pending:  make(map[string]*pending),
 	}
 	if m.now == nil {
 		m.now = time.Now
@@ -181,25 +213,28 @@ func New(cfg Config) (*Manager, error) {
 	return m, nil
 }
 
-// Start opens a session for username after a completed login (password and,
-// if enrolled, second factor).
+// Start opens a session for username after a completed login. An account with
+// a second factor enrolled signs in through [Manager.BeginSecondFactor] and
+// [Manager.FinishSecondFactor] instead.
 func (m *Manager) Start(username string) (Tokens, error) {
 	epoch := m.cfg.Epoch()
 	if epoch == 0 {
 		return Tokens{}, ErrNoEpoch
 	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.startLocked(username, epoch, m.now())
+}
+
+func (m *Manager) startLocked(username string, epoch uint64, now time.Time) (Tokens, error) {
 	id, err := randomText(idBytes)
 	if err != nil {
 		return Tokens{}, err
 	}
-	now := m.now()
-	s := &session{id: id, username: username, epoch: epoch, created: now, expires: now.Add(m.cfg.Lifetime)}
-
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	s := &session{id: id, kind: KindBrowser, username: username, epoch: epoch, created: now, expires: now.Add(m.cfg.Lifetime)}
 	m.sweepLocked(now)
-	if len(m.sessions) >= maxSessions {
-		m.dropOldestLocked()
+	if m.countLocked(KindBrowser) >= maxSessions {
+		m.dropOldestLocked(KindBrowser)
 	}
 	m.sessions[id] = s
 	return m.issueLocked(s, now)
@@ -247,26 +282,10 @@ func (m *Manager) issueLocked(s *session, now time.Time) (Tokens, error) {
 	if accessExp.After(s.expires) {
 		accessExp = s.expires
 	}
-	access, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims{
-		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    m.cfg.Issuer,
-			Subject:   s.username,
-			ID:        jti,
-			IssuedAt:  jwt.NewNumericDate(now),
-			NotBefore: jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(accessExp),
-		},
-		SessionID: s.id,
-		Epoch:     s.epoch,
-	}).SignedString(m.cfg.Key)
+	access, err := m.signLocked(s, jti, now, accessExp)
 	if err != nil {
-		return Tokens{}, fmt.Errorf("session: sign access token: %w", err)
+		return Tokens{}, err
 	}
-
-	if s.csrfKey != "" {
-		m.cfg.CSRF.Revoke(s.csrfKey)
-	}
-	s.csrfKey = csrf.SessionKey(access)
 
 	delete(m.refresh, s.previous)
 	s.previous, s.rotatedAt = s.current, now
@@ -276,7 +295,35 @@ func (m *Manager) issueLocked(s *session, now time.Time) (Tokens, error) {
 	return Tokens{Access: access, AccessExpires: accessExp, Refresh: refresh, RefreshExpires: s.expires}, nil
 }
 
-// Authenticate verifies an access token and returns who it speaks for.
+// signLocked mints s's access token and makes it the one s's CSRF entry is
+// keyed to, retiring the entry of the token it replaces.
+func (m *Manager) signLocked(s *session, jti string, now, expires time.Time) (string, error) {
+	access, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    m.cfg.Issuer,
+			Subject:   s.username,
+			ID:        jti,
+			IssuedAt:  jwt.NewNumericDate(now),
+			NotBefore: jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(expires),
+		},
+		SessionID: s.id,
+		Epoch:     s.epoch,
+		Kind:      s.kind.claim(),
+	}).SignedString(m.cfg.Key)
+	if err != nil {
+		return "", fmt.Errorf("session: sign access token: %w", err)
+	}
+	if s.csrfKey != "" {
+		m.cfg.CSRF.Revoke(s.csrfKey)
+	}
+	s.csrfKey = csrf.SessionKey(access)
+	return access, nil
+}
+
+// Authenticate verifies an access token or a local credential and returns who
+// it speaks for. It is the only check either passes; a pending second-factor
+// token never does.
 func (m *Manager) Authenticate(access string) (Claims, error) {
 	c, err := m.parse(access, true)
 	if err != nil {
@@ -288,10 +335,10 @@ func (m *Manager) Authenticate(access string) (Claims, error) {
 	defer m.mu.Unlock()
 	s := m.sessions[c.SessionID]
 	if s == nil || !m.now().Before(s.expires) || epoch == 0 || epoch != s.epoch ||
-		c.Epoch != s.epoch || c.Subject != s.username {
+		c.Epoch != s.epoch || c.Subject != s.username || c.Kind != s.kind.claim() {
 		return Claims{}, ErrInvalidToken
 	}
-	return Claims{Username: s.username, SessionID: s.id, Epoch: s.epoch, Expires: c.ExpiresAt.Time}, nil
+	return Claims{Username: s.username, SessionID: s.id, Epoch: s.epoch, Expires: c.ExpiresAt.Time, Kind: s.kind}, nil
 }
 
 // parse verifies an access token's signature and issuer, and its lifetime
@@ -328,19 +375,23 @@ func (m *Manager) Revoke(sessionID string) {
 	}
 }
 
-// RevokeAll ends every session, for a password change or recovery.
+// RevokeAll ends every session, local credential and pending second-factor
+// step, for a password change or recovery.
 func (m *Manager) RevokeAll() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, s := range m.sessions {
 		m.endLocked(s)
 	}
+	clear(m.pending)
 }
 
 func (m *Manager) endLocked(s *session) {
 	delete(m.sessions, s.id)
-	delete(m.refresh, s.current)
-	delete(m.refresh, s.previous)
+	if s.current != "" {
+		delete(m.refresh, s.current)
+		delete(m.refresh, s.previous)
+	}
 	if s.csrfKey != "" {
 		m.cfg.CSRF.Revoke(s.csrfKey)
 	}
@@ -354,10 +405,23 @@ func (m *Manager) sweepLocked(now time.Time) {
 	}
 }
 
-func (m *Manager) dropOldestLocked() {
+// countLocked and dropOldestLocked work per kind, so browser logins never
+// evict the local credential and a republished local credential never
+// evicts a browser.
+func (m *Manager) countLocked(kind Kind) int {
+	n := 0
+	for _, s := range m.sessions {
+		if s.kind == kind {
+			n++
+		}
+	}
+	return n
+}
+
+func (m *Manager) dropOldestLocked(kind Kind) {
 	var oldest *session
 	for _, s := range m.sessions {
-		if oldest == nil || s.created.Before(oldest.created) {
+		if s.kind == kind && (oldest == nil || s.created.Before(oldest.created)) {
 			oldest = s
 		}
 	}

@@ -1,6 +1,6 @@
 # ADR 0005 — One encrypted credential store for single-account products
 
-**Status:** Accepted
+**Status:** Accepted (amended 2026-12-08: session second-factor step and local credential)
 **Date:** 2026-11-28
 
 ## Context
@@ -222,6 +222,51 @@ read `STEM_AUTH_*` or `TRELLIS_AUTH_*`; an account is created only by the
 one-time setup code or `<product> setup --generate-password|--password-stdin`.
 The environment-seeding rule above described the interim release and no longer
 applies.
+
+### Sessions: the second-factor step and the local credential
+
+*Amended 2026-12-08 (AUTHB-9, foundation#357).* `pkg/session` (slice 6) had
+one way in, `Start` after a completed login, and one credential kind, the
+browser access/refresh pair. Stem could not adopt it: its TOTP and passkey
+login needs a step between a correct password and a session, and its command
+line reads a bearer from the daemon descriptor that must outlive the fixed
+15-minute `AccessTTL`. A product working around either would add a second
+token-validation path beside `Authenticate`, and **`Authenticate` stays the
+only check that admits a request.** Both additions live in the package:
+
+- **Pending second factor.** `BeginSecondFactor` returns an opaque random
+  token (stored as its sha256, like a refresh token), not a JWT, so
+  `Authenticate` and `Refresh` cannot accept it by construction. It lives
+  `PendingTTL` (5 minutes, a constant), is bound to the account epoch at mint
+  and checked again at redemption, is ended by `RevokeAll`, and at most 64
+  are held (the oldest is dropped; minting one needs the password).
+  `PendingUser` reads the account without spending the token, for a passkey
+  challenge. `SpendPending` ends it on a wrong code, so one password buys one
+  guess. `FinishSecondFactor` spends it whatever the outcome, refuses a
+  username other than the one it was minted for (compared in constant time),
+  and opens the session under the same lock, so two concurrent finishes
+  yield one session.
+- **Local credential.** `IssueLocal` opens a session of `KindLocal`: one
+  signed token with a `knd` claim, no refresh token, a `Local` result type
+  that `SetCookies` cannot take, and a life of `LocalTTL` (24 hours, a
+  constant; the daemon republishes at half). It is verified by
+  `Authenticate`, which returns its kind and refuses a token whose kind claim
+  disagrees with its session, so the epoch check, `Revoke` and `RevokeAll`
+  apply unchanged. Two are kept, the current one and the one before it, so a
+  republish does not cut off a command mid-run; a third issue ends the oldest
+  and its CSRF entry. Local and browser sessions are capped separately, so
+  logins never evict the local credential and a republish never evicts a
+  browser. `Logout` does not end it: it belongs to the daemon, and ending it
+  would cut off every command on the host until the next republish.
+
+The option of a command line that re-reads the descriptor on every 401 and
+uses the 15-minute access token was rejected: the daemon would mint a browser
+session every few minutes, and the browser cap would then evict operators.
+
+Fleet check: stem needs both (AUTHB-STEM-3). Niac has no second factor and
+publishes its own random per-start CLI bearer (`internal/api/cli_token.go`),
+which is not epoch-bound, so recovery does not end it; adopting `IssueLocal`
+would fix that. Trellis has neither need today.
 
 ## Consequences
 
