@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.39.0...v0.40.0) (2026-12-09)
+
+
+### Features
+
+* **redact,logsetup:** shared log redactor and base slog handler ([#362](https://github.com/MustardSeedNetworks/foundation/issues/362)) ([5f5b2a6](https://github.com/MustardSeedNetworks/foundation/commit/5f5b2a69b280b9010bd96c8b47e20253c9e7128d)), closes [#361](https://github.com/MustardSeedNetworks/foundation/issues/361)
+
 ## [0.39.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.38.1...v0.39.0) (2026-12-09)
 
 
