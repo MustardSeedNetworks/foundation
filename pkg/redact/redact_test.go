@@ -31,6 +31,7 @@ func TestString(t *testing.T) {
 		// Passwords and assigned credentials.
 		{"password in a query", "user login failed with password=secret123", "user login failed with password=[REDACTED]"},
 		{"password with a colon", "password: hunter2", "password: [REDACTED]"},
+		{"value on the next line", "password:\nhunter2", "password:\n[REDACTED]"},
 		{"password, mixed case, no space", "Password:secret", "Password:[REDACTED]"},
 		{"passwd", "PASSWD=v4", "PASSWD=[REDACTED]"},
 		{"pwd", "pwd=test", "pwd=[REDACTED]"},
