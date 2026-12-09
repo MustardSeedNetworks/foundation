@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.38.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.38.0...v0.38.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **license:** read the macOS hardware UUID with gethostuuid instead of forking ioreg ([#364](https://github.com/MustardSeedNetworks/foundation/issues/364)) ([34c2da8](https://github.com/MustardSeedNetworks/foundation/commit/34c2da8fce24ca9fff7ecafef568175506e4943d)), closes [#363](https://github.com/MustardSeedNetworks/foundation/issues/363)
+
 ## [0.38.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.37.0...v0.38.0) (2026-12-09)
 
 
