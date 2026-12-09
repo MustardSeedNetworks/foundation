@@ -92,8 +92,9 @@ code:
 - **Scrubbing the cause** (amended 2026-12-08). A cause can quote
   configuration values a product knows to be secret (an SNMP community, a
   token). A product writes through an `apierr.Resolver` whose `Scrub` hook
-  rewrites every cause before it is logged (for example `support.ScrubText`
-  with the loaded configuration's secrets), rather than scrubbing by hand at
+  rewrites every cause before it is logged (`redact.Cause`, composed with
+  `redact.Values` over the secrets the product knows; ADR 0008), rather than
+  scrubbing by hand at
   each call site. The package-level `Resolve`, `Write` and `ErrorFunc` are a
   Resolver with no scrubber.
 - An error that is not an `*apierr.Error` becomes `internal`. The client gets
