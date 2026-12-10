@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.43.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.43.0...v0.43.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **deps:** update module golang.org/x/sys to v0.51.0 ([#387](https://github.com/MustardSeedNetworks/foundation/issues/387)) ([afa3ba6](https://github.com/MustardSeedNetworks/foundation/commit/afa3ba68ec71a80ff4c410bd99b9b0fb6f8f9313))
+
 ## [0.43.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.42.2...v0.43.0) (2026-12-09)
 
 
