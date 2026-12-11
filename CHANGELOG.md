@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.43.2](https://github.com/MustardSeedNetworks/foundation/compare/v0.43.1...v0.43.2) (2026-12-11)
+
+
+### Miscellaneous
+
+* **deps:** update module golang.org/x/net to v0.64.0 [security] ([#389](https://github.com/MustardSeedNetworks/foundation/issues/389)) ([6cf1621](https://github.com/MustardSeedNetworks/foundation/commit/6cf1621f3f28ba172ee42a1549102f9931d68ea1))
+
 ## [0.43.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.43.0...v0.43.1) (2026-12-10)
 
 
