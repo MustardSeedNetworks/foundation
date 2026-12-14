@@ -83,7 +83,11 @@ func New(guard *lockout.Guard, now func() time.Time) *Store {
 // when it stops being accepted. client identifies the caller as the product's
 // rate limiter does. Refusals are [ErrBrowserOnly], or the guard's
 // [lockout.ErrInvalidCredentials], [lockout.ErrLocked] or [lockout.ErrBusy].
-// A correct password clears the failure count, as a completed sign-in does.
+// A correct password does not clear the failure count: a step-up is not a
+// completed sign-in, and clearing the shared count would let an
+// administrator's step-ups forgive someone else's concurrent wrong passwords
+// or second-factor codes at the sign-in page. The next completed sign-in
+// clears it.
 func (s *Store) Grant(ctx context.Context, client string, c session.Claims, hash, plaintext string) (string, time.Time, error) {
 	if c.Kind != session.KindBrowser || c.SessionID == "" {
 		return "", time.Time{}, ErrBrowserOnly
@@ -91,7 +95,6 @@ func (s *Store) Grant(ctx context.Context, client string, c session.Claims, hash
 	if err := s.guard.CheckPassword(ctx, client, true, hash, plaintext); err != nil {
 		return "", time.Time{}, err
 	}
-	s.guard.Reset()
 
 	raw := make([]byte, tokenBytes)
 	if _, err := rand.Read(raw); err != nil {

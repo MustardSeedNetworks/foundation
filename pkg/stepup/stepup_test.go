@@ -139,17 +139,17 @@ func TestWrongPasswordCountsTowardTheLock(t *testing.T) {
 	}
 }
 
-func TestCorrectPasswordClearsEarlierFailures(t *testing.T) {
+func TestCorrectPasswordDoesNotForgiveEarlierFailures(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	for range maxFailures - 1 {
 		_, _, _ = f.store.Grant(t.Context(), client, browserA, storedHash, "wrong")
 	}
 	f.grant(t, browserA)
-	for range maxFailures - 1 {
-		_, _, _ = f.store.Grant(t.Context(), client, browserA, storedHash, "wrong")
+	_, _, _ = f.store.Grant(t.Context(), client, browserA, storedHash, "wrong")
+	if _, _, err := f.store.Grant(t.Context(), client, browserA, storedHash, storedHash); !errors.Is(err, lockout.ErrLocked) {
+		t.Fatalf("a successful step-up must not clear the shared count: got %v, want ErrLocked", err)
 	}
-	f.grant(t, browserA)
 }
 
 func TestOnlyABrowserSessionCanStepUp(t *testing.T) {
