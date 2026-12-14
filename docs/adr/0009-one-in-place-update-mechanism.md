@@ -1,0 +1,74 @@
+# ADR 0009 — One in-place update mechanism
+
+**Status:** Accepted
+**Date:** 2026-12-14
+
+## Context
+
+Stem built in-place updates first (STM-21, stem ADR-0012): verification in
+`pkg/release`, and the install table, state copy, rollback, run lock and
+opt-in file in stem's own `internal/update`. On 2026-12-14 the owner brought
+Seed's S-U1 and NIAC's U1 into v1.0 (msn-owner-decisions §34) and asked for
+more than stem built:
+
+- an update-available notice in the UI, with the version, a release-notes
+  link and an Install button for administrators;
+- automatic install as its own opt-in, separate from checking;
+- macOS, Linux and Windows covered.
+
+Three products needing one mechanism is the foundation-first rule's case for
+moving it here.
+
+## Decision
+
+`pkg/update` holds the mechanism. A product supplies a `Product` (name,
+repository, launchd label, macOS binary path, Windows service name), decides
+what holds the run lock, and reads its own health. Everything else is shared.
+
+**Two opt-ins, both off.** `update.json` in the data directory holds
+`check` (look for a newer release and show it) and `automatic` (install it
+unattended), plus the source. While both are off no part of the product makes
+an update request: the daemon's `Checker` returns `ErrCheckOff` before
+resolving a source, and the verb's `Due` decides from the data directory
+alone.
+
+**The daemon never installs.** Every product's unit runs unprivileged
+(`NoNewPrivileges`, `ProtectSystem=strict`), so installing stays a privileged
+verb run by a root-owned timer, as in stem. The daemon does two unprivileged
+things: it looks up the newest tag while checking is on, and, for the Install
+button, writes `update-request.json`. A root-owned trigger that watches that
+file (a systemd `.path` unit, a launchd `WatchPaths` job) runs the verb, which
+takes the request with `Due`. The request names no version or source: the verb
+resolves the newest release from the saved source and verifies it exactly as a
+scheduled run does, and only a newer release is installed. A request left after
+checking was turned off is dropped, so turning checking off really stops the
+calls.
+
+The verb records each attempt in `update-status.json` (`StatusFor`), so the UI
+can say that the last update rolled back, or found a run active.
+
+All three files are written by the service account and read by root, so each
+read stays inside the data directory (`os.OpenRoot`), is capped at 4 KiB and is
+strict JSON. The account gains nothing by writing them: it can ask for an
+install, never choose what is installed.
+
+**macOS installs the signed `.pkg`.** Stem replaced only the binary from the
+tarball. Seed's package also carries a Wi-Fi helper app and launchd plists, and
+every product's package scripts already stop the daemon before the payload and
+bootstrap it after, so the install runs `installer -pkg` with the verified
+package. Rollback installs the previous verified package; component packages
+carry no downgrade guard.
+
+**Windows replaces the executable only**, as stem does. Files beside it in the
+zip keep their installed version.
+
+## Consequences
+
+- Stem keeps its own copy until it adopts this package (msn-plans STM-24), and
+  gains the notice and the separate check opt-in when it does.
+- The Install button waits for the trigger. On Windows no file watch exists,
+  so a request is taken by the next run of the operator-registered scheduled
+  task; each product documents that.
+- The update verb still refuses while the product's run lock is held. A product
+  that is usually running something (NIAC's simulation) tells the operator in
+  its notice rather than updating under it.

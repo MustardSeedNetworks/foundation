@@ -1,0 +1,326 @@
+// SPDX-License-Identifier: BUSL-1.1
+
+package update
+
+import (
+	"archive/zip"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+// The install table: how the running binary was installed decides how a
+// release is applied and how the service restarts. The operator never
+// chooses it, and an install that matches no row is refused.
+
+// ErrUnsupportedInstall reports a binary that no install method owns, such as
+// one run from a build tree.
+var ErrUnsupportedInstall = errors.New("this binary was not installed by a release package")
+
+const binaryMode = 0o755
+
+// Runner executes an external command and returns its combined output.
+type Runner func(ctx context.Context, name string, args ...string) ([]byte, error)
+
+// ExecRunner runs commands with os/exec.
+func ExecRunner(ctx context.Context, name string, args ...string) ([]byte, error) {
+	out, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
+	if err != nil {
+		return out, fmt.Errorf("%s %s: %w: %s", name, strings.Join(args, " "), err, strings.TrimSpace(string(out)))
+	}
+	return out, nil
+}
+
+// Method applies a verified release artifact for one install type.
+type Method interface {
+	// Name identifies the install type in messages and events.
+	Name() string
+	// Asset is the release asset this install type takes for version
+	// (without the leading v) on goarch.
+	Asset(version, goarch string) (string, error)
+	// Apply installs the verified artifact at path.
+	Apply(ctx context.Context, path string) error
+	// Reapply reinstalls the previous version's verified artifact at path.
+	Reapply(ctx context.Context, path string) error
+	// Stop stops the service; Start starts it again.
+	Stop(ctx context.Context) error
+	Start(ctx context.Context) error
+	// Restarts is the number of times the service manager has restarted the
+	// service on its own. A change during the health check means the new
+	// version crashed.
+	Restarts(ctx context.Context) (int, error)
+}
+
+// Detect returns the install method that owns exe on goos.
+func Detect(ctx context.Context, run Runner, p Product, goos, exe string) (Method, error) {
+	if err := p.Validate(); err != nil {
+		return nil, err
+	}
+	switch goos {
+	case "linux":
+		if _, err := run(ctx, "dpkg", "-S", exe); err == nil {
+			return debMethod{systemd{run, p.Name}}, nil
+		}
+		if _, err := run(ctx, "rpm", "-qf", exe); err == nil {
+			return rpmMethod{systemd{run, p.Name}}, nil
+		}
+		return nil, fmt.Errorf("%w: neither dpkg nor rpm owns %s", ErrUnsupportedInstall, exe)
+	case "darwin":
+		if exe != p.DarwinBinary {
+			return nil, fmt.Errorf("%w: the macOS install runs %s, not %s", ErrUnsupportedInstall, p.DarwinBinary, exe)
+		}
+		return darwinMethod{run: run, name: p.Name, target: "system/" + p.LaunchdLabel}, nil
+	case "windows":
+		return windowsMethod{name: p.Name, exe: exe, service: newServiceController(p.WindowsService)}, nil
+	default:
+		return nil, fmt.Errorf("%w: no install method for %s", ErrUnsupportedInstall, goos)
+	}
+}
+
+// systemd is the service half of the .deb and .rpm installs.
+type systemd struct {
+	run  Runner
+	unit string
+}
+
+func (s systemd) Stop(ctx context.Context) error {
+	_, err := s.run(ctx, "systemctl", "stop", s.unit)
+	return err
+}
+
+// Start clears the unit's start-rate counter first. A unit that allows a few
+// starts a minute, so a refused start cannot respin forever, sees four starts
+// in an update that rolls back (the package's postinst and this restart,
+// twice). These starts are deliberate; a crash loop is still caught by the
+// restart count.
+func (s systemd) Start(ctx context.Context) error {
+	if _, err := s.run(ctx, "systemctl", "reset-failed", s.unit); err != nil {
+		return err
+	}
+	_, err := s.run(ctx, "systemctl", "restart", s.unit)
+	return err
+}
+
+func (s systemd) Restarts(ctx context.Context) (int, error) {
+	out, err := s.run(ctx, "systemctl", "show", "--property=NRestarts", "--value", s.unit)
+	if err != nil {
+		return 0, err
+	}
+	return strconv.Atoi(strings.TrimSpace(string(out)))
+}
+
+type debMethod struct{ systemd }
+
+func (debMethod) Name() string { return "deb" }
+
+func (m debMethod) Asset(version, goarch string) (string, error) {
+	return m.unit + "_" + version + "_" + goarch + ".deb", nil
+}
+
+func (m debMethod) Apply(ctx context.Context, path string) error {
+	_, err := m.run(ctx, "dpkg", "-i", path)
+	return err
+}
+
+// Reapply is the same dpkg -i: dpkg installs an older version over a newer
+// one, with a warning.
+func (m debMethod) Reapply(ctx context.Context, path string) error {
+	return m.Apply(ctx, path)
+}
+
+type rpmMethod struct{ systemd }
+
+func (rpmMethod) Name() string { return "rpm" }
+
+func (m rpmMethod) Asset(version, goarch string) (string, error) {
+	arch, ok := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[goarch]
+	if !ok {
+		return "", fmt.Errorf("%w: no rpm is published for %s", ErrUnsupportedInstall, goarch)
+	}
+	return m.unit + "-" + version + "-1." + arch + ".rpm", nil
+}
+
+func (m rpmMethod) Apply(ctx context.Context, path string) error {
+	_, err := m.run(ctx, "rpm", "-U", path)
+	return err
+}
+
+func (m rpmMethod) Reapply(ctx context.Context, path string) error {
+	_, err := m.run(ctx, "rpm", "-U", "--oldpackage", path)
+	return err
+}
+
+// darwinMethod installs the release's signed macOS package, the same install
+// an operator runs by hand. The package carries more than the binary (the
+// launchd plist, helpers, the trust step), and its own scripts stop the daemon
+// before the payload and bootstrap it after, so a binary swap would leave the
+// rest stale.
+type darwinMethod struct {
+	run    Runner
+	name   string
+	target string
+}
+
+func (darwinMethod) Name() string { return "macos" }
+
+func (m darwinMethod) Asset(version, goarch string) (string, error) {
+	return m.name + "-" + version + "-darwin-" + goarch + ".pkg", nil
+}
+
+func (m darwinMethod) Apply(ctx context.Context, path string) error {
+	_, err := m.run(ctx, "installer", "-pkg", path, "-target", "/")
+	return err
+}
+
+// Reapply installs the previous package over the newer one; component
+// packages carry no downgrade guard.
+func (m darwinMethod) Reapply(ctx context.Context, path string) error {
+	return m.Apply(ctx, path)
+}
+
+// Stop uses SIGTERM: the plist restarts the daemon only after a crash, so a
+// clean exit stays down until the package bootstraps it again.
+func (m darwinMethod) Stop(ctx context.Context) error {
+	_, err := m.run(ctx, "launchctl", "kill", "SIGTERM", m.target)
+	return err
+}
+
+// Start starts the daemon if the package's postinstall did not. Without -k a
+// running daemon is left alone, so the restart count stays meaningful.
+func (m darwinMethod) Start(ctx context.Context) error {
+	_, err := m.run(ctx, "launchctl", "kickstart", m.target)
+	return err
+}
+
+// Restarts reads launchd's "runs" counter. A bootstrap or kickstart counts as
+// a run, so the health check compares it after the start, never across one.
+func (m darwinMethod) Restarts(ctx context.Context) (int, error) {
+	out, err := m.run(ctx, "launchctl", "print", m.target)
+	if err != nil {
+		return 0, err
+	}
+	for line := range strings.SplitSeq(string(out), "\n") {
+		if value, ok := strings.CutPrefix(strings.TrimSpace(line), "runs = "); ok {
+			return strconv.Atoi(value)
+		}
+	}
+	return 0, errors.New("launchctl print reported no run count for " + m.target)
+}
+
+// serviceController stops and starts the Windows service around the swap.
+// The service is optional, and a bare zip install has none.
+type serviceController interface {
+	Installed() bool
+	Stop(ctx context.Context) error
+	Start(ctx context.Context) error
+}
+
+// windowsMethod is the release zip. A running executable can be renamed but
+// not overwritten, so the old one is moved aside first. Only the executable
+// is replaced: files shipped beside it in the zip keep the version they were
+// installed with. When the product's service is installed it is stopped
+// before the swap and started after it; without one there is nothing to
+// restart.
+type windowsMethod struct {
+	name    string
+	exe     string
+	service serviceController
+}
+
+func (windowsMethod) Name() string { return "windows" }
+
+func (m windowsMethod) Asset(version, goarch string) (string, error) {
+	return m.name + "-" + version + "-windows-" + goarch + ".zip", nil
+}
+
+func (m windowsMethod) Apply(_ context.Context, path string) error {
+	return replaceBinary(m.exe, func(w io.Writer) error { return extractZip(path, m.name+".exe", w) })
+}
+
+func (m windowsMethod) Reapply(ctx context.Context, path string) error {
+	return m.Apply(ctx, path)
+}
+
+// HasService reports whether the install has a service to restart, which is
+// what decides that the update is verified through the daemon's API.
+func (m windowsMethod) HasService() bool { return m.service != nil && m.service.Installed() }
+
+func (m windowsMethod) Stop(ctx context.Context) error {
+	if m.service == nil {
+		return nil
+	}
+	return m.service.Stop(ctx)
+}
+
+func (m windowsMethod) Start(ctx context.Context) error {
+	if m.service == nil {
+		return nil
+	}
+	return m.service.Start(ctx)
+}
+
+// Restarts is zero: the Windows service manager keeps no restart counter, so a
+// crashing new version is caught by the health check instead.
+func (windowsMethod) Restarts(context.Context) (int, error) { return 0, nil }
+
+// HasService reports whether method has an installed service that the update
+// restarts.
+func HasService(method Method) bool {
+	m, ok := method.(interface{ HasService() bool })
+	return ok && m.HasService()
+}
+
+// replaceBinary writes the new executable beside exe and renames it into
+// place, so exe is never half-written. The previous file is moved to
+// exe.old first, which Windows needs for a running executable; a leftover
+// from an earlier update is replaced.
+func replaceBinary(exe string, write func(io.Writer) error) error {
+	next := exe + ".new"
+	f, err := os.OpenFile(next, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, binaryMode)
+	if err != nil {
+		return err
+	}
+	if err = write(f); err != nil {
+		return errors.Join(err, f.Close(), os.Remove(next))
+	}
+	if err = f.Close(); err != nil {
+		return errors.Join(err, os.Remove(next))
+	}
+	old := exe + ".old"
+	if err = os.Remove(old); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err = os.Rename(exe, old); err != nil {
+		return err
+	}
+	if err = os.Rename(next, exe); err != nil {
+		return errors.Join(err, os.Rename(old, exe))
+	}
+	return nil
+}
+
+func extractZip(archive, member string, w io.Writer) error {
+	zr, err := zip.OpenReader(archive)
+	if err != nil {
+		return err
+	}
+	defer zr.Close()
+	for _, f := range zr.File {
+		if f.Name != member {
+			continue
+		}
+		rc, openErr := f.Open()
+		if openErr != nil {
+			return openErr
+		}
+		_, copyErr := io.Copy(w, rc) // #nosec G110 -- the archive is verified against the release signature
+		return errors.Join(copyErr, rc.Close())
+	}
+	return fmt.Errorf("%s holds no %s", filepath.Base(archive), member)
+}
