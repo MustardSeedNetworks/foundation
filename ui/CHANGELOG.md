@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.6.0...auth-ui-v0.7.0) (2026-12-14)
+
+
+### Features
+
+* **securedir:** one host-step shape for setup and recovery pages ([#403](https://github.com/MustardSeedNetworks/foundation/issues/403)) ([265fc26](https://github.com/MustardSeedNetworks/foundation/commit/265fc26e7bed2a95d482e9c7ccf23103b5e7833e)), closes [#402](https://github.com/MustardSeedNetworks/foundation/issues/402)
+
 ## [0.6.0](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.5.0...auth-ui-v0.6.0) (2026-12-14)
 
 
