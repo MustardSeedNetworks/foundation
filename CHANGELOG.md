@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.44.0...v0.45.0) (2026-12-14)
+
+
+### Features
+
+* **truststore:** one certificate-trust download for every product ([#397](https://github.com/MustardSeedNetworks/foundation/issues/397)) ([e110b9c](https://github.com/MustardSeedNetworks/foundation/commit/e110b9c9596d52a4751bb0a502720cabae4756b5)), closes [#396](https://github.com/MustardSeedNetworks/foundation/issues/396)
+
 ## [0.44.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.43.3...v0.44.0) (2026-12-14)
 
 
