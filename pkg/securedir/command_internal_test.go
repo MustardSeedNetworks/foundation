@@ -2,7 +2,10 @@
 
 package securedir
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 func TestHostCommands(t *testing.T) {
 	t.Parallel()
@@ -52,5 +55,42 @@ func TestHostCommands(t *testing.T) {
 				t.Errorf("create = %q, want %q", got, tt.wantCreate)
 			}
 		})
+	}
+}
+
+func TestHostSteps(t *testing.T) {
+	t.Parallel()
+	unix := hostCommands{goos: "linux", account: "seed"}
+	windows := hostCommands{goos: "windows"}
+	for _, tc := range []struct {
+		name string
+		got  HostStep
+		want HostStep
+	}{
+		{"read on unix", unix.readStep("/var/lib/seed/code"), HostStep{"/var/lib/seed/code", "sudo -u seed cat /var/lib/seed/code", ShellPOSIX}},
+		{"create on unix", unix.createStep("/var/lib/seed/recover"), HostStep{"/var/lib/seed/recover", "sudo -u seed touch /var/lib/seed/recover", ShellPOSIX}},
+		{"read on windows", windows.readStep(`C:\ProgramData\Seed\code`), HostStep{`C:\ProgramData\Seed\code`, `Get-Content -LiteralPath 'C:\ProgramData\Seed\code'`, ShellPowerShellAdmin}},
+		{"create on windows", windows.createStep(`C:\ProgramData\Seed\recover`), HostStep{`C:\ProgramData\Seed\recover`, `New-Item -ItemType File -Path 'C:\ProgramData\Seed\recover'`, ShellPowerShellAdmin}},
+	} {
+		if tc.got != tc.want {
+			t.Errorf("%s: got %+v, want %+v", tc.name, tc.got, tc.want)
+		}
+	}
+	if step := ReadStep("/x"); step.File != "/x" || step.Command != ReadCommand("/x") {
+		t.Errorf("ReadStep = %+v", step)
+	}
+	if step := CreateStep("/x"); step.File != "/x" || step.Command != CreateCommand("/x") {
+		t.Errorf("CreateStep = %+v", step)
+	}
+}
+
+func TestHostStepJSON(t *testing.T) {
+	t.Parallel()
+	got, err := json.Marshal(hostCommands{goos: "darwin"}.readStep("/usr/local/niac/code"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"file":"/usr/local/niac/code","command":"sudo cat /usr/local/niac/code","shell":"posix"}`; string(got) != want {
+		t.Fatalf("JSON = %s, want %s", got, want)
 	}
 }
