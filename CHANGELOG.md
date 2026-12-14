@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.44.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.43.3...v0.44.0) (2026-12-14)
+
+
+### Features
+
+* **stepup:** password step-up for actions that change the host ([#395](https://github.com/MustardSeedNetworks/foundation/issues/395)) ([07f31e3](https://github.com/MustardSeedNetworks/foundation/commit/07f31e3218dabdd8ac177880ba42ab2ebac24035))
+
 ## [0.43.3](https://github.com/MustardSeedNetworks/foundation/compare/v0.43.2...v0.43.3) (2026-12-14)
 
 
