@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.50.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.49.0...v0.50.0) (2026-12-14)
+
+
+### Features
+
+* **stepup:** let a product check the step-up password itself ([#414](https://github.com/MustardSeedNetworks/foundation/issues/414)) ([c689a4e](https://github.com/MustardSeedNetworks/foundation/commit/c689a4e3bdc3d9cf7dfdf5ab32132225f982200b)), closes [#413](https://github.com/MustardSeedNetworks/foundation/issues/413)
+
 ## [0.49.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.48.0...v0.49.0) (2026-12-14)
 
 
