@@ -39,6 +39,16 @@ non-OK `fetch` response, `apiErrorFromBody` when the body is already parsed, and
 `toApiError` for a thrown value (Connect error, network failure, abort). A
 non-OK response is never reported as `network`; that code means no response at all.
 
+## Step-up
+
+`@mustardseednetworks/auth-ui/stepup` is the browser half of foundation's
+`pkg/stepup`: `isStepUpGrant` validates the step-up response before its token is
+used, `isStepUpRequired(error, header)` recognises a guarded request refused for
+want of a fresh step-up (ask for the password), and `isStepUpPasswordWrong`
+recognises a wrong password at the prompt, a 403 on `password` that must never
+end the session. Neither the step-up nor the guarded request may be retried.
+The password field itself stays in each product, in its own form components.
+
 ## Validation
 
 Use the repository's pinned Node/npm versions, then run from this directory:
