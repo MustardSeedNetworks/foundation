@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.48.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.47.0...v0.48.0) (2026-12-14)
+
+
+### Features
+
+* **oidc:** openid connect relying party for product sign-in ([#404](https://github.com/MustardSeedNetworks/foundation/issues/404)) ([639bef6](https://github.com/MustardSeedNetworks/foundation/commit/639bef6ffce82e3cc8c4d9032b967569793c2df4))
+
 ## [0.47.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.46.0...v0.47.0) (2026-12-14)
 
 
