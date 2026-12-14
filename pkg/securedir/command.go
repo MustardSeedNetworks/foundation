@@ -22,6 +22,53 @@ func ReadCommand(path string) string { return processCommands().read(path) }
 // account the directory trusts (a recovery trigger, for example).
 func CreateCommand(path string) string { return processCommands().create(path) }
 
+// Shell is where a [HostStep]'s command runs, so a page can say "in a
+// terminal" or "in PowerShell run as administrator" without guessing the
+// daemon's platform.
+type Shell string
+
+const (
+	// ShellPOSIX is a terminal on macOS or Linux; the command carries its own
+	// sudo.
+	ShellPOSIX Shell = "posix"
+	// ShellPowerShellAdmin is PowerShell run as administrator on Windows.
+	ShellPowerShellAdmin Shell = "powershell-admin"
+)
+
+// HostStep is a step only an administrator on the daemon's host can take,
+// the security boundary a setup or recovery page cannot replace: the file,
+// the exact command for this host, and where to run it. The page shows all
+// three; the copy around them stays in the product. One value carries both,
+// so a page can never show a path without its command.
+type HostStep struct {
+	File    string `json:"file"`
+	Command string `json:"command"`
+	Shell   Shell  `json:"shell"`
+}
+
+// ReadStep is the step that prints path, such as the 0600 setup code or a
+// recovery token ([ReadCommand]).
+func ReadStep(path string) HostStep { return processCommands().readStep(path) }
+
+// CreateStep is the step that creates path, such as the recovery trigger
+// file ([CreateCommand]).
+func CreateStep(path string) HostStep { return processCommands().createStep(path) }
+
+func (c hostCommands) readStep(path string) HostStep {
+	return HostStep{File: path, Command: c.read(path), Shell: c.shell()}
+}
+
+func (c hostCommands) createStep(path string) HostStep {
+	return HostStep{File: path, Command: c.create(path), Shell: c.shell()}
+}
+
+func (c hostCommands) shell() Shell {
+	if c.goos == "windows" {
+		return ShellPowerShellAdmin
+	}
+	return ShellPOSIX
+}
+
 type hostCommands struct {
 	goos string
 	// account is the process's user name; empty means root.

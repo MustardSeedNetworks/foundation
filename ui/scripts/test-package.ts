@@ -34,6 +34,8 @@ try {
     'dist/contracts.js',
     'dist/errors.d.ts',
     'dist/errors.js',
+    'dist/hoststep.d.ts',
+    'dist/hoststep.js',
     'dist/restart.d.ts',
     'dist/restart.js',
     'dist/stepup.d.ts',
@@ -62,6 +64,7 @@ try {
     `
 import type { SignInAdapter, SignInOutcome } from '@mustardseednetworks/auth-ui/contracts';
 import { type ApiError, toApiError } from '@mustardseednetworks/auth-ui/errors';
+import { type HostStep, isHostStep } from '@mustardseednetworks/auth-ui/hoststep';
 import { isStepUpRequired, type StepUpGrant } from '@mustardseednetworks/auth-ui/stepup';
 import { type WaitForRestartOptions, waitForRestart } from '@mustardseednetworks/auth-ui/restart';
 import { createPasskeyCredential, getPasskeyCredential } from '@mustardseednetworks/auth-ui/webauthn';
@@ -71,6 +74,8 @@ const result: Result = outcome;
 if (result.status !== 'authenticated') throw new Error('Invalid exported outcome');
 const normalised: ApiError = toApiError(new TypeError('Failed to fetch'));
 if (normalised.code !== 'network') throw new Error('Invalid errors export');
+const step: HostStep = { file: '/x', command: 'sudo cat /x', shell: 'posix' };
+if (!isHostStep(step)) throw new Error('Invalid hoststep export');
 const grant: StepUpGrant = { token: 't', expiresAt: '2026-12-14T00:00:00Z' };
 if (grant.token !== 't' || isStepUpRequired(normalised, 'X-Step-Up')) throw new Error('Invalid stepup export');
 const waitOptions: Pick<WaitForRestartOptions, 'since'> = { since: 'x' };

@@ -59,6 +59,17 @@ until `startedAt` differs, and resolves with the new value. A refused connection
 or error status mid-restart is retried, never shown. Every session ends with the
 restart, so the product then sends the operator to sign in.
 
+## Host steps
+
+`@mustardseednetworks/auth-ui/hoststep` is the shape of the two steps that stay
+on the host by design: reading the 0600 setup code (or a recovery token) and
+creating the recovery trigger file. The server builds it with foundation
+`securedir.ReadStep` / `CreateStep`, so the setup and recovery pages show the
+file, the exact command for the daemon's platform (`sudo cat`, `sudo -u
+<account> touch`, administrator PowerShell `Get-Content` / `New-Item`) and
+where to run it (`shell`). `isHostStep` validates it. The page copy stays in the
+product.
+
 ## Validation
 
 Use the repository's pinned Node/npm versions, then run from this directory:
