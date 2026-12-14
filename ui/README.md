@@ -49,6 +49,16 @@ recognises a wrong password at the prompt, a 403 on `password` that must never
 end the session. Neither the step-up nor the guarded request may be retried.
 The password field itself stays in each product, in its own form components.
 
+## Restart
+
+`@mustardseednetworks/auth-ui/restart` is the browser half of a restart the
+operator asked for (foundation `pkg/reexec`). The product's restart request
+answers with the daemon's `startedAt`; `waitForRestart` polls the public
+`/__version` through the product's own fetch, each probe with its own deadline,
+until `startedAt` differs, and resolves with the new value. A refused connection
+or error status mid-restart is retried, never shown. Every session ends with the
+restart, so the product then sends the operator to sign in.
+
 ## Validation
 
 Use the repository's pinned Node/npm versions, then run from this directory:

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"runtime/debug"
 	"testing"
+	"time"
 )
 
 func TestHandlerPinsTheFourKeys(t *testing.T) {
@@ -138,5 +139,29 @@ func TestReleaseTrain(t *testing.T) {
 		if got := ReleaseTrain(in); got != want {
 			t.Errorf("ReleaseTrain(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestStartedAtIsOneComparableForm(t *testing.T) {
+	east := time.FixedZone("east", 5*3600)
+	at := time.Date(2026, 12, 14, 15, 4, 5, 123456789, east)
+	if got, want := StartedAt(at), "2026-12-14T10:04:05.123456789Z"; got != want {
+		t.Fatalf("StartedAt = %q, want %q", got, want)
+	}
+	if StartedAt(at) != StartedAt(at.UTC()) {
+		t.Fatal("the same instant must format the same in every zone")
+	}
+
+	h := Handler(func() Info { return Info{} }, func() map[string]string {
+		return map[string]string{StartedAtKey: StartedAt(at)}
+	})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, Path, nil))
+	var got map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["startedAt"] != StartedAt(at) {
+		t.Fatalf("/__version startedAt = %q", got["startedAt"])
 	}
 }

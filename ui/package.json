@@ -26,6 +26,10 @@
       "types": "./dist/stepup.d.ts",
       "import": "./dist/stepup.js"
     },
+    "./restart": {
+      "types": "./dist/restart.d.ts",
+      "import": "./dist/restart.js"
+    },
     "./webauthn": {
       "types": "./dist/webauthn.d.ts",
       "import": "./dist/webauthn.js"
@@ -43,7 +47,7 @@
     "lint": "biome check . --error-on-warnings",
     "fmt-check": "biome format .",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage --coverage.include=\"src/{webauthn,errors,stepup}.ts\" --coverage.thresholds.lines=100 --coverage.thresholds.functions=100 --coverage.thresholds.statements=100 --coverage.thresholds.branches=90",
+    "test:coverage": "vitest run --coverage --coverage.include=\"src/{webauthn,errors,stepup,restart}.ts\" --coverage.thresholds.lines=100 --coverage.thresholds.functions=100 --coverage.thresholds.statements=100 --coverage.thresholds.branches=90",
     "test:package": "node scripts/test-package.ts",
     "prepack": "npm run build && node scripts/prepare-package.ts"
   },
