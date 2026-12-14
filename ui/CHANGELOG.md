@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.4.1...auth-ui-v0.5.0) (2026-12-14)
+
+
+### Features
+
+* **stepup:** password step-up for actions that change the host ([#395](https://github.com/MustardSeedNetworks/foundation/issues/395)) ([07f31e3](https://github.com/MustardSeedNetworks/foundation/commit/07f31e3218dabdd8ac177880ba42ab2ebac24035))
+
 ## [0.4.1](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.4.0...auth-ui-v0.4.1) (2026-12-14)
 
 
