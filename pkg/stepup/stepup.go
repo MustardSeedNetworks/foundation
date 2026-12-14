@@ -9,7 +9,9 @@
 //
 // The password check is the sign-in guard's ([lockout.Guard.CheckPassword]),
 // so a wrong password counts toward the same account lock as a failed
-// sign-in. Who may present what:
+// sign-in; a product with several accounts supplies its own check through
+// [Store.GrantVerified], so the failure counts on that user's lock instead.
+// Who may present what:
 //
 //   - a browser session needs a token for every guarded request;
 //   - the product's local command-line credential ([session.KindLocal])
@@ -70,7 +72,9 @@ type Store struct {
 }
 
 // New returns a store that checks passwords through guard, the product's
-// sign-in guard. now is the clock; time.Now when nil.
+// sign-in guard. now is the clock; time.Now when nil. guard may be nil for a
+// product that checks passwords itself and grants only through
+// [Store.GrantVerified]; [Store.Grant] needs it.
 func New(guard *lockout.Guard, now func() time.Time) *Store {
 	if now == nil {
 		now = time.Now
@@ -87,15 +91,34 @@ func New(guard *lockout.Guard, now func() time.Time) *Store {
 // completed sign-in, and clearing the shared count would let an
 // administrator's step-ups forgive someone else's concurrent wrong passwords
 // or second-factor codes at the sign-in page. The next completed sign-in
-// clears it.
+// clears it. Grant panics on a store built with a nil guard.
 func (s *Store) Grant(ctx context.Context, client string, c session.Claims, hash, plaintext string) (string, time.Time, error) {
+	return s.GrantVerified(ctx, c, func(ctx context.Context) error {
+		return s.guard.CheckPassword(ctx, client, true, hash, plaintext)
+	})
+}
+
+// GrantVerified is [Store.Grant] for a product whose password check is its
+// own: a product with several accounts keeps each account's failure count
+// where its sign-in does, which the guard's single-account counter cannot.
+// verify re-checks the password of the user c names and counts a failure
+// toward that user's lock exactly as a failed sign-in does; like Grant, a
+// success must not clear that count. verify must check c's own user, never
+// a name taken from the request: the grant is bound to c's session, not to
+// whichever account verify checked. It must also bound concurrent password
+// hashing (for example with [lockout.Guard.Hash]) and honour ctx, which
+// Grant gets from the guard. verify runs only for a browser session and
+// before any token exists; an error from it is returned as it is and mints
+// nothing.
+func (s *Store) GrantVerified(
+	ctx context.Context, c session.Claims, verify func(context.Context) error,
+) (string, time.Time, error) {
 	if c.Kind != session.KindBrowser || c.SessionID == "" {
 		return "", time.Time{}, ErrBrowserOnly
 	}
-	if err := s.guard.CheckPassword(ctx, client, true, hash, plaintext); err != nil {
+	if err := verify(ctx); err != nil {
 		return "", time.Time{}, err
 	}
-
 	raw := make([]byte, tokenBytes)
 	if _, err := rand.Read(raw); err != nil {
 		return "", time.Time{}, fmt.Errorf("stepup: generate the token: %w", err)
