@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.5.0...auth-ui-v0.6.0) (2026-12-14)
+
+
+### Features
+
+* **reexec:** restart loop, startedAt contract and the browser's wait ([#400](https://github.com/MustardSeedNetworks/foundation/issues/400)) ([03b6e25](https://github.com/MustardSeedNetworks/foundation/commit/03b6e25187441853e9504de622375653650ccff5))
+
 ## [0.5.0](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.4.1...auth-ui-v0.5.0) (2026-12-14)
 
 
