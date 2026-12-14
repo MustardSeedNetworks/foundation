@@ -6,10 +6,24 @@ import (
 	"encoding/json"
 	"maps"
 	"net/http"
+	"time"
 )
 
 // Path is where every product serves the build document.
 const Path = "/__version"
+
+// StartedAtKey is the /__version key, supplied through Handler's extra, for
+// when the running daemon started. A client that asked for a restart polls
+// /__version until it answers with a different value: that is the restarted
+// daemon, whether it was re-executed or, on Windows, run again in process.
+const StartedAtKey = "startedAt"
+
+// StartedAt is t in the one form /__version and a product's restart answer
+// share, so a client compares the two as strings. Take t when the daemon's
+// run starts, not at package init, so an in-process restart changes it too.
+func StartedAt(t time.Time) string {
+	return t.UTC().Format(time.RFC3339Nano)
+}
 
 // Handler serves the /__version document: the four [Info] fields plus whatever
 // extra returns (a product's tlsFingerprint, say). It needs no authentication
