@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.49.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.48.0...v0.49.0) (2026-12-14)
+
+
+### Features
+
+* **credstore:** one username rule for first-run setup ([#409](https://github.com/MustardSeedNetworks/foundation/issues/409)) ([1a2bbf5](https://github.com/MustardSeedNetworks/foundation/commit/1a2bbf51a54e6c4ebd6f8d02453954a78b6fdd27))
+
 ## [0.48.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.47.0...v0.48.0) (2026-12-14)
 
 
