@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.46.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.45.0...v0.46.0) (2026-12-14)
+
+
+### Features
+
+* **reexec:** restart loop, startedAt contract and the browser's wait ([#400](https://github.com/MustardSeedNetworks/foundation/issues/400)) ([03b6e25](https://github.com/MustardSeedNetworks/foundation/commit/03b6e25187441853e9504de622375653650ccff5))
+
 ## [0.45.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.44.0...v0.45.0) (2026-12-14)
 
 
