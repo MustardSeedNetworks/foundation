@@ -98,3 +98,22 @@ func TestStatusRecordsTheOutcome(t *testing.T) {
 		t.Fatalf("LoadStatus with no attempt = %v, %v; want none", ok, err)
 	}
 }
+
+// A temp file left in the data directory, here a hard link to a file outside
+// it, is replaced rather than written through.
+func TestSaveNeverWritesThroughALeftoverTempFile(t *testing.T) {
+	dir := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "victim")
+	if err := os.WriteFile(outside, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(outside, filepath.Join(dir, update.SettingsName+".tmp")); err != nil {
+		t.Skipf("hard links unavailable: %v", err)
+	}
+	if err := update.SaveSettings(dir, update.Settings{Check: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(outside); err != nil || string(got) != "keep" { // #nosec G304 -- test fixture
+		t.Fatalf("the linked file = %q, %v; want it untouched", got, err)
+	}
+}

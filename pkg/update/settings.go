@@ -205,8 +205,15 @@ func writeFile(dataDir, name string, v any) error {
 		return err
 	}
 	defer root.Close()
+	// Root writes here into a directory the service account owns. A leftover
+	// temp file could be a link the account planted, so it is removed and the
+	// temp file created afresh: root never writes through, or chowns, a file
+	// it did not just create.
 	tmp := name + ".tmp"
-	file, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, fileMode)
+	if err = root.Remove(tmp); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("write %s: %w", name, err)
+	}
+	file, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fileMode)
 	if err != nil {
 		return fmt.Errorf("write %s: %w", name, err)
 	}
