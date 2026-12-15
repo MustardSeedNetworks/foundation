@@ -1,0 +1,106 @@
+# Local hooks: the only repo hook system in the fleet (support plan G-37).
+#
+#   pre-commit  seconds:   hygiene, gofmt, Biome on staged ui files, gitleaks
+#                          (which also covers private keys),
+#                          actionlint and zizmor on changed workflows
+#   pre-push    1-3 min:   go vet, golangci-lint on new code, tsc, Vitest
+#                          related to the changed ui files
+#
+# No full test suite runs here; CI owns that. Remote hook revs match the
+# versions CI pins (ci.yml) and Renovate's pre-commit manager moves them.
+# The Go and ui tools come from the repo's own pins (go.mod's toolchain,
+# ui/package-lock.json), so the hooks run those, not a second copy.
+#
+# Setup: `pre-commit install --hook-type pre-commit --hook-type pre-push`.
+# Where a global core.hooksPath is set, pre-commit refuses to install; the
+# global hook then has to call `pre-commit hook-impl` for this config.
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+# Fixtures are byte-exact: cosign bundles and golden responses must not gain
+# a trailing newline.
+exclude: (^|/)testdata/
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        stages: [pre-commit]
+      - id: end-of-file-fixer
+        stages: [pre-commit]
+      - id: check-yaml
+        stages: [pre-commit]
+      - id: check-json
+        stages: [pre-commit]
+      - id: check-merge-conflict
+        stages: [pre-commit]
+      - id: check-added-large-files
+        args: [--maxkb=1000]
+        stages: [pre-commit]
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.0
+    hooks:
+      - id: gitleaks
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
+        args: [-ignore, SC2129]  # as ci.yml runs it
+
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: v1.30.1
+    hooks:
+      - id: zizmor
+        args: [--offline, --min-severity, high]  # as ci.yml runs it
+
+  - repo: local
+    hooks:
+      - id: gofmt
+        name: gofmt
+        entry: gofmt -l -w
+        language: system
+        types: [go]
+
+      - id: biome
+        name: biome (staged ui files)
+        # Biome resolves its config from the working directory; from the repo
+        # root it reads ui/biome.json as a nested root and refuses to run.
+        entry: bash -c 'cd ui && node_modules/.bin/biome check --write --no-errors-on-unmatched --files-ignore-unknown=true "${@#ui/}"' --
+        language: system
+        files: ^ui/
+        types_or: [ts, tsx, javascript, json, css]
+
+      - id: go-vet
+        name: go vet
+        entry: go vet ./...
+        language: system
+        types: [go]
+        pass_filenames: false
+        stages: [pre-push]
+
+      - id: golangci-lint
+        name: golangci-lint (new code)
+        entry: bash -c 'golangci-lint run --new-from-rev="${PRE_COMMIT_FROM_REF:-origin/main}" ./...'
+        language: system
+        types: [go]
+        pass_filenames: false
+        stages: [pre-push]
+
+      - id: tsc
+        name: tsc
+        entry: npm --prefix ui run typecheck --silent
+        language: system
+        files: ^ui/
+        types_or: [ts, tsx]
+        pass_filenames: false
+        stages: [pre-push]
+
+      - id: vitest-related
+        name: vitest (related to changed ui files)
+        entry: bash -c 'cd ui && npx --no-install vitest related --run --passWithNoTests "${@#ui/}"' --
+        language: system
+        files: ^ui/src/
+        types_or: [ts, tsx]
+        stages: [pre-push]
