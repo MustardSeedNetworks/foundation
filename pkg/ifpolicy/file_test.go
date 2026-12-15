@@ -127,7 +127,7 @@ func TestLoadRefusesUntrustedFile(t *testing.T) {
 		trust ifpolicy.Trust
 		match string
 	}{
-		{name: "writable by others", perm: 0o666, trust: trustSelf(), match: "chmod go-w"},
+		{name: "writable by others", perm: 0o666, trust: trustSelf(), match: "writable by group or others"},
 		{name: "owned by someone else", perm: 0o644, trust: ifpolicy.TrustUID(otherUID), match: "owned by uid"},
 	}
 	for _, tt := range tests {
@@ -149,6 +149,28 @@ func TestLoadRefusesUntrustedFile(t *testing.T) {
 
 // The production owner is root; as anyone else this proves the other half,
 // that a file the invoking user owns is refused.
+func TestLoadOfAMissingDirectoryHoldsNothing(t *testing.T) {
+	got, err := modeFile(filepath.Join(t.TempDir(), "gone", fileName)).Load()
+	if err != nil || len(got) != 0 {
+		t.Fatalf("Load() = %v, %v; want nothing and no error", got, err)
+	}
+}
+
+// The file is only as safe as its directory: in one others can write, the
+// file could be swapped for another trusted-looking one.
+func TestAFileInAWritableDirectoryIsRefused(t *testing.T) {
+	path := writeFile(t, "eth0=direct\n", filePerm)
+	setMode(t, filepath.Dir(path), 0o777)
+	file := modeFile(path)
+	if _, err := file.Load(); !errors.Is(err, ifpolicy.ErrUntrusted) {
+		t.Fatalf("Load() = %v, want ErrUntrusted", err)
+	}
+	if _, err := file.Add(must("eth1=direct")); err == nil {
+		t.Fatal("Add() in a writable directory = nil error")
+	}
+	assertFile(t, path, "eth0=direct\n")
+}
+
 func TestOperatorTrustIsRoot(t *testing.T) {
 	file := ifpolicy.File[mode]{Path: writeFile(t, "eth0=direct\n", 0o644), Trust: ifpolicy.OperatorTrust(), Codec: modes{}}
 	_, err := file.Load()

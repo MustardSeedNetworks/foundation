@@ -12,6 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
 )
 
 // Trust says whose files count as the operator's.
@@ -39,24 +41,34 @@ func ProcessTrust() Trust {
 // an approval, since it would write a file it then ignores.
 func CanWrite(trust Trust) bool { return int64(os.Geteuid()) == int64(trust.uid) }
 
-// openTrusted opens the file through its parent directory and judges the open
-// file, not the path, so nothing can be swapped between the check and the
-// read.
+// openTrusted opens the file through securedir, which refuses a link at the
+// file and checks every directory above it (trusted owner, no one else able
+// to write), then judges the open file, not the path: owned by trust's uid
+// and writable by no one else. Nothing can be swapped between the check and
+// the read. A refused path is ErrUntrusted; a missing one fs.ErrNotExist.
 func openTrusted(path string, trust Trust) (*os.File, error) {
-	root, err := os.OpenRoot(filepath.Dir(path))
+	dir, err := securedir.Canonical(filepath.Dir(path), securedir.Options{})
 	if err != nil {
-		return nil, err
+		return nil, classify(path, err)
 	}
-	defer func() { _ = root.Close() }()
-	file, err := root.Open(filepath.Base(path))
+	file, err := securedir.OpenFile(filepath.Join(dir, filepath.Base(path)), os.O_RDONLY, securedir.Options{})
 	if err != nil {
-		return nil, err
+		return nil, classify(path, err)
 	}
 	if trustErr := checkTrusted(file, trust); trustErr != nil {
 		_ = file.Close()
 		return nil, untrusted(path, trustErr)
 	}
 	return file, nil
+}
+
+func classify(path string, err error) error {
+	if errors.Is(err, securedir.ErrUntrustedOwner) ||
+		errors.Is(err, securedir.ErrReparsePoint) ||
+		errors.Is(err, securedir.ErrUnsafeAccess) {
+		return untrusted(path, err)
+	}
+	return err
 }
 
 func checkTrusted(file *os.File, trust Trust) error {
