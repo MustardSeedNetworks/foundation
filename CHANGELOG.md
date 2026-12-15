@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.51.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.51.0...v0.51.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **ci:** rebase majors only on conflict ([#418](https://github.com/MustardSeedNetworks/foundation/issues/418)) ([7452240](https://github.com/MustardSeedNetworks/foundation/commit/7452240102d60ddd5221be917fbd8f83891d5b89))
+
 ## [0.51.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.50.1...v0.51.0) (2026-12-15)
 
 
