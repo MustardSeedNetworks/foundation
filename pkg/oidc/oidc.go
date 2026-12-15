@@ -24,6 +24,13 @@
 // asymmetric algorithm the issuer advertises (never none or HMAC), iss, aud
 // and azp, exp and iat within [ClockSkew], nonce, and a non-empty sub. An
 // unknown key ID refetches the JWKS, at most once per minute.
+//
+// [Provider.BeginReauth] starts a ceremony that asks the user to sign in
+// again (prompt=login, max_age), for a product that re-confirms an already
+// signed-in user before a sensitive action. Its Complete also requires an
+// auth_time claim no earlier than the ceremony's start and within max_age,
+// so an identity provider that answers from an existing session fails with
+// [ErrStaleAuth] instead of passing.
 package oidc
 
 import (
@@ -39,6 +46,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -60,6 +68,8 @@ var (
 	ErrExchange = errors.New("oidc: code exchange failed")
 	// ErrIDToken: the ID token failed verification.
 	ErrIDToken = errors.New("oidc: ID token rejected")
+	// ErrStaleAuth: a re-authentication came back without a fresh auth_time.
+	ErrStaleAuth = errors.New("oidc: the identity provider did not sign the user in again")
 )
 
 const (
@@ -116,6 +126,9 @@ type Identity struct {
 	EmailVerified bool
 	Name          string
 	Groups        []string
+	// AuthTime is when the user last authenticated at the provider (the
+	// auth_time claim); zero when the token does not carry it.
+	AuthTime time.Time
 }
 
 // Provider is the relying party for one Config. It is safe for concurrent use.
@@ -138,6 +151,9 @@ type pending struct {
 	nonce    string
 	verifier string
 	expires  time.Time
+	// began and maxAge are set for a re-authentication only (maxAge > 0).
+	began  time.Time
+	maxAge time.Duration
 }
 
 type metadata struct {
@@ -197,6 +213,22 @@ func (p *Provider) Issuer() string { return p.cfg.Issuer }
 // Begin starts a sign-in. The first call fetches the issuer's discovery
 // document.
 func (p *Provider) Begin(ctx context.Context) (Ceremony, error) {
+	return p.begin(ctx, 0)
+}
+
+// BeginReauth starts a ceremony that makes the user authenticate at the
+// provider again: it sends prompt=login and max_age, and its Complete
+// refuses, with [ErrStaleAuth], an ID token whose auth_time is missing,
+// earlier than this call, or older than maxAge. maxAge is rounded down to
+// whole seconds and must be at least one second.
+func (p *Provider) BeginReauth(ctx context.Context, maxAge time.Duration) (Ceremony, error) {
+	if maxAge < time.Second {
+		return Ceremony{}, fmt.Errorf("%w: max age must be at least one second", ErrConfig)
+	}
+	return p.begin(ctx, maxAge)
+}
+
+func (p *Provider) begin(ctx context.Context, maxAge time.Duration) (Ceremony, error) {
 	meta, err := p.discover(ctx)
 	if err != nil {
 		return Ceremony{}, err
@@ -215,7 +247,7 @@ func (p *Provider) Begin(ctx context.Context) (Ceremony, error) {
 		p.mu.Unlock()
 		return Ceremony{}, ErrTooManyCeremonies
 	}
-	p.ceremonies[state] = pending{nonce: nonce, verifier: verifier, expires: expires}
+	p.ceremonies[state] = pending{nonce: nonce, verifier: verifier, expires: expires, began: now, maxAge: maxAge}
 	p.mu.Unlock()
 
 	challenge := sha256.Sum256([]byte(verifier))
@@ -232,6 +264,10 @@ func (p *Provider) Begin(ctx context.Context) (Ceremony, error) {
 	q.Set("nonce", nonce)
 	q.Set("code_challenge", base64.RawURLEncoding.EncodeToString(challenge[:]))
 	q.Set("code_challenge_method", "S256")
+	if maxAge > 0 {
+		q.Set("prompt", "login")
+		q.Set("max_age", strconv.FormatInt(int64(maxAge/time.Second), 10))
+	}
 	auth.RawQuery = q.Encode()
 	return Ceremony{State: state, AuthURL: auth.String(), Expires: expires}, nil
 }
@@ -259,7 +295,22 @@ func (p *Provider) Complete(ctx context.Context, boundState, returnedState, code
 	if err != nil {
 		return nil, err
 	}
-	return p.verify(ctx, meta, raw, c.nonce)
+	id, err := p.verify(ctx, meta, raw, c.nonce)
+	if err != nil || c.maxAge == 0 {
+		return id, err
+	}
+	// The ceremony began at c.began, so a sign-in it caused cannot predate
+	// it; one that does was answered from an existing session.
+	now := p.clock()
+	switch {
+	case id.AuthTime.IsZero():
+		return nil, fmt.Errorf("%w: no auth_time", ErrStaleAuth)
+	case id.AuthTime.Before(c.began.Add(-ClockSkew)):
+		return nil, fmt.Errorf("%w: auth_time predates the request", ErrStaleAuth)
+	case now.Sub(id.AuthTime) > c.maxAge+ClockSkew:
+		return nil, fmt.Errorf("%w: auth_time is older than max_age", ErrStaleAuth)
+	}
+	return id, nil
 }
 
 func (p *Provider) clock() time.Time { return p.now() }
