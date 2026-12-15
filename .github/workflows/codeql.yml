@@ -25,7 +25,15 @@ jobs:
   analyze:
     # Matches the fleet: CodeQL on private repos needs Advanced Security, which
     # the org's plan does not carry. foundation is public, so this runs.
-    if: ${{ github.event.repository.visibility == 'public' }}
+    # release-please's own PR changes only CHANGELOG.md, the manifest and
+    # version strings, so a fresh analysis there repeats main's; it ran on
+    # every regeneration of that branch. Analyze is not a required check. A
+    # fork can name a branch the same, so the skip also requires the head to
+    # be this repository.
+    if: >-
+      github.event.repository.visibility == 'public' &&
+      !(github.head_ref == 'release-please--branches--main' &&
+        github.event.pull_request.head.repo.full_name == github.repository)
     name: Analyze
     runs-on: ubuntu-latest
     permissions:
