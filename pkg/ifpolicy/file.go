@@ -185,7 +185,11 @@ func (f File[E]) edit(change func(lines []string, entries []E) ([]string, Outcom
 	if err = f.consistent(updated); err != nil {
 		return "", err
 	}
-	if err = writeAtomic(f.Path, []byte(strings.Join(updated, "\n")+"\n")); err != nil {
+	data := []byte(strings.Join(updated, "\n") + "\n")
+	if len(data) > maxFileBytes {
+		return "", fmt.Errorf("%w: the file would grow past %d bytes, which no load reads", ErrConflict, maxFileBytes)
+	}
+	if err = writeAtomic(f.Path, data); err != nil {
 		return "", err
 	}
 	return outcome, nil
@@ -197,6 +201,15 @@ func (f File[E]) transitionLines(lines []string, entries []E, entry E) (Approval
 	result, err := checkEntry(f.Codec, approval.Result)
 	if err != nil {
 		return Approval[E]{}, nil, err
+	}
+	// A transition edits the approved interface only: the helper checked
+	// that interface against the host, and nothing else.
+	iface := f.Codec.Interface(entry)
+	for _, touched := range append([]E{approval.Result}, approval.Replaced...) {
+		if f.Codec.Interface(touched) != iface {
+			return Approval[E]{}, nil, fmt.Errorf("%w: approving %s would edit %s",
+				ErrOtherInterface, f.Codec.Format(entry), f.Codec.Format(touched))
+		}
 	}
 	kept := slices.DeleteFunc(lines, func(line string) bool {
 		return slices.ContainsFunc(approval.Replaced, func(old E) bool { return f.holds(f.Codec.Format(old))(line) })

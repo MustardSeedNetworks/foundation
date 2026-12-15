@@ -183,7 +183,8 @@ type Recorder[E any] struct {
 
 // Serve answers one connection: it reads the request, decides it, writes the
 // reply and returns all three for the caller to log. The line is returned as
-// read, so a log shows what was asked even when it was refused.
+// read, so a log shows what was asked even when it was refused; it is the
+// peer's text, so log it quoted (%q).
 func (r Recorder[E]) Serve(conn *net.UnixConn) (Peer, string, Reply) {
 	if err := conn.SetDeadline(time.Now().Add(exchangeTimeout)); err != nil {
 		return Peer{}, "", Answer(conn, Reply{Verdict: VerdictFailed, Message: "set deadline: " + err.Error()})
@@ -198,7 +199,13 @@ func (r Recorder[E]) Serve(conn *net.UnixConn) (Peer, string, Reply) {
 	if err != nil {
 		return peer, line, Answer(conn, Reply{Verdict: VerdictInvalid, Message: err.Error()})
 	}
-	return peer, line, Answer(conn, r.Decide(peer.UID, line))
+	reply := r.Decide(peer.UID, line)
+	// Deciding may have waited for the file's lock; the edit is made, so the
+	// daemon must still hear about it.
+	if err = conn.SetDeadline(time.Now().Add(exchangeTimeout)); err != nil {
+		return peer, line, reply
+	}
+	return peer, line, Answer(conn, reply)
 }
 
 // Answer writes reply as the connection's one JSON line and returns it. The
@@ -251,20 +258,24 @@ func (r Recorder[E]) Decide(uid uint32, line string) Reply {
 		}
 	}
 	var outcome Outcome
+	written := codec.Format(request.Entry)
+	var approval Approval[E]
 	switch request.Verb {
 	case VerbAdd:
 		outcome, err = r.File.Add(request.Entry)
 	case VerbReplace:
-		outcome, _, err = r.File.Replace(request.Entry)
+		outcome, approval, err = r.File.Replace(request.Entry)
+		written = codec.Format(approval.Result)
 	case VerbRemove:
 		outcome, err = r.File.Remove(request.Entry)
 	case VerbChange:
-		outcome, _, err = r.File.Change(request.Entry, request.To)
+		outcome, approval, err = r.File.Change(request.Entry, request.To)
+		written = codec.Format(approval.Result)
 	}
 	if err != nil {
 		return Reply{Verdict: verdictOf(err), Message: err.Error()}
 	}
-	return Reply{Verdict: Verdict(outcome), Message: fmt.Sprintf("%s: %s %s", line, outcome, r.File.Path)}
+	return Reply{Verdict: Verdict(outcome), Message: fmt.Sprintf("%s %s: %s %s", request.Verb, written, outcome, r.File.Path)}
 }
 
 func verdictOf(err error) Verdict {
@@ -275,6 +286,8 @@ func verdictOf(err error) Verdict {
 		return VerdictConflict
 	case errors.Is(err, ErrAbsent):
 		return VerdictAbsent
+	case errors.Is(err, ErrOtherInterface):
+		return VerdictInvalid
 	}
 	return VerdictFailed
 }

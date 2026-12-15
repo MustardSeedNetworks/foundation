@@ -171,6 +171,44 @@ func TestAFileInAWritableDirectoryIsRefused(t *testing.T) {
 	assertFile(t, path, "eth0=direct\n")
 }
 
+// A FIFO at the policy path is refused, not opened and waited on: a blocked
+// open would hold the edit lock and stall every other writer.
+func TestAFIFOAtThePolicyPathIsRefused(t *testing.T) {
+	path := filepath.Join(t.TempDir(), fileName)
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := modeFile(path).Load(); !errors.Is(err, ifpolicy.ErrUntrusted) {
+		t.Fatalf("Load(FIFO) = %v, want ErrUntrusted", err)
+	}
+}
+
+// strayCodec widens an approval onto another interface, which the helper
+// never checked against the host.
+type strayCodec struct{ modes }
+
+func (strayCodec) Transition(_ []mode, entry mode) ifpolicy.Approval[mode] {
+	return ifpolicy.Approval[mode]{Result: mode{Iface: entry.Iface + "x", Kind: "direct"}}
+}
+
+func TestATransitionMayNotEditAnotherInterface(t *testing.T) {
+	path := writeFile(t, "eth0=direct\n", filePerm)
+	file := ifpolicy.File[mode]{Path: path, Trust: trustSelf(), Codec: strayCodec{}}
+	if _, _, err := file.Replace(must("eth1=direct")); !errors.Is(err, ifpolicy.ErrOtherInterface) {
+		t.Fatalf("Replace() = %v, want ErrOtherInterface", err)
+	}
+	assertFile(t, path, "eth0=direct\n")
+}
+
+func TestAnEditMayNotGrowTheFilePastWhatALoadReads(t *testing.T) {
+	path := writeFile(t, strings.Repeat("# padding\n", ifpolicy.MaxFileBytes/10-1), filePerm)
+	before, _ := os.ReadFile(path)
+	if _, err := modeFile(path).Add(must("eth0=trunk:1,2,3,4,5,6,7,8,9,10")); !errors.Is(err, ifpolicy.ErrConflict) {
+		t.Fatalf("Add() = %v, want ErrConflict", err)
+	}
+	assertFile(t, path, string(before))
+}
+
 func TestOperatorTrustIsRoot(t *testing.T) {
 	file := ifpolicy.File[mode]{Path: writeFile(t, "eth0=direct\n", 0o644), Trust: ifpolicy.OperatorTrust(), Codec: modes{}}
 	_, err := file.Load()
