@@ -324,7 +324,7 @@ jobs:
     name: Semgrep SAST
     needs: [changes]
     if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.ci_infra == 'true'
-    uses: MustardSeedNetworks/.github/.github/workflows/semgrep.yml@b9bf9c0aff6454c83413936be498a7eeb748c1f9 # v1.15.0
+    uses: MustardSeedNetworks/.github/.github/workflows/semgrep.yml@e139e1fd49e96723c6408bebf02df74370979084 # v1.15.1
     permissions:
       contents: read
       security-events: write
@@ -337,7 +337,7 @@ jobs:
     name: License Compliance
     needs: [changes]
     if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.ci_infra == 'true'
-    uses: MustardSeedNetworks/.github/.github/workflows/license-check.yml@b9bf9c0aff6454c83413936be498a7eeb748c1f9 # v1.15.0
+    uses: MustardSeedNetworks/.github/.github/workflows/license-check.yml@e139e1fd49e96723c6408bebf02df74370979084 # v1.15.1
     permissions:
       contents: read
 
@@ -346,7 +346,7 @@ jobs:
   dependency-review:
     name: Dependency Review
     if: github.event_name == 'pull_request'
-    uses: MustardSeedNetworks/.github/.github/workflows/dependency-review.yml@b9bf9c0aff6454c83413936be498a7eeb748c1f9 # v1.15.0
+    uses: MustardSeedNetworks/.github/.github/workflows/dependency-review.yml@e139e1fd49e96723c6408bebf02df74370979084 # v1.15.1
     permissions:
       contents: read
       # Only to post the findings comment when it fails.
@@ -359,7 +359,7 @@ jobs:
   # severity, several of which encode deliberate decisions.
   codeql-alert-gate:
     name: CodeQL Alert Gate
-    uses: MustardSeedNetworks/.github/.github/workflows/codeql-alert-gate.yml@b9bf9c0aff6454c83413936be498a7eeb748c1f9 # v1.15.0
+    uses: MustardSeedNetworks/.github/.github/workflows/codeql-alert-gate.yml@e139e1fd49e96723c6408bebf02df74370979084 # v1.15.1
     permissions:
       security-events: read
 
@@ -393,7 +393,7 @@ jobs:
 
   ci-conformance:
     name: CI Conformance
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-conformance.yml@b9bf9c0aff6454c83413936be498a7eeb748c1f9 # v1.15.0
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-conformance.yml@e139e1fd49e96723c6408bebf02df74370979084 # v1.15.1
     permissions:
       contents: read
       id-token: write
