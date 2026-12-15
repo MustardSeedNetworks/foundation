@@ -94,7 +94,11 @@ func (u *Updater) Run(ctx context.Context) (string, error) {
 	if toParts, valid := parseVersion(to); !valid || !isNewer(toParts, fromParts) {
 		return "", fmt.Errorf("%w: the source's latest is %s and this is %s", ErrNotNewer, latest, from)
 	}
-	log := u.Log.With("from", from, "to", to, "method", u.Method.Name())
+	base := u.Log
+	if base == nil {
+		base = slog.Default()
+	}
+	log := base.With("from", from, "to", to, "method", u.Method.Name())
 	log.InfoContext(ctx, "update started", "event", "update.started")
 
 	work, err := os.MkdirTemp(filepath.Dir(u.DataDir), "."+u.Product.Name+"-update-")
