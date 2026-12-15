@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.7.0...auth-ui-v0.7.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **ci:** rebase majors only on conflict ([#418](https://github.com/MustardSeedNetworks/foundation/issues/418)) ([7452240](https://github.com/MustardSeedNetworks/foundation/commit/7452240102d60ddd5221be917fbd8f83891d5b89))
+
 ## [0.7.0](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.6.0...auth-ui-v0.7.0) (2026-12-14)
 
 
