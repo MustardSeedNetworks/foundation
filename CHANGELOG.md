@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.51.3](https://github.com/MustardSeedNetworks/foundation/compare/v0.51.2...v0.51.3) (2026-12-15)
+
+
+### Tests
+
+* **recovery:** run the expiry test on a synctest clock ([#422](https://github.com/MustardSeedNetworks/foundation/issues/422)) ([2b780be](https://github.com/MustardSeedNetworks/foundation/commit/2b780beb68a848adecea69a512e9dd6bd21c1790)), closes [#421](https://github.com/MustardSeedNetworks/foundation/issues/421)
+
 ## [0.51.2](https://github.com/MustardSeedNetworks/foundation/compare/v0.51.1...v0.51.2) (2026-12-15)
 
 
