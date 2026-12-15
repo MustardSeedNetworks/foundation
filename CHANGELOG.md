@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.50.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.50.0...v0.50.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **deps:** update module go.yaml.in/yaml/v3 to v4 ([#208](https://github.com/MustardSeedNetworks/foundation/issues/208)) ([4c72c42](https://github.com/MustardSeedNetworks/foundation/commit/4c72c42aae81ab51dd52ab9129505478d292eb97))
+
 ## [0.50.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.49.0...v0.50.0) (2026-12-14)
 
 
