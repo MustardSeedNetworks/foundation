@@ -19,3 +19,17 @@ reads the rules out of this repo's own `.github/workflows/pr-hygiene.yml`
 instead of keeping a copy, so it cannot disagree with CI. It needs `gh` signed
 in. Exit 0 means the title and body pass; the failures it prints are the ones
 CI would print.
+
+## Local hooks
+
+`.pre-commit-config.yaml` holds the local checks. Commit runs the fast ones (hygiene, gofmt, Biome on staged
+`ui/` files, gitleaks, actionlint and zizmor on changed workflows). Push runs `go vet`, golangci-lint on new
+code, `tsc` and the Vitest tests related to the pushed `ui/` files. No full suite runs locally; CI does that.
+
+```sh
+brew install pre-commit   # or: pipx install pre-commit
+pre-commit install        # installs the pre-commit and pre-push hooks
+```
+
+`pre-commit install` refuses to run when a global `core.hooksPath` is set. In that case the global hook
+must call `pre-commit hook-impl` for this config itself.
