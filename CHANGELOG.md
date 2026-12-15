@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.51.5](https://github.com/MustardSeedNetworks/foundation/compare/v0.51.4...v0.51.5) (2026-12-15)
+
+
+### Continuous Integration
+
+* **node:** install the npm that packageManager pins ([#426](https://github.com/MustardSeedNetworks/foundation/issues/426)) ([baaaee8](https://github.com/MustardSeedNetworks/foundation/commit/baaaee84db8e2633e031b657e2a0188dcc260b67)), closes [#425](https://github.com/MustardSeedNetworks/foundation/issues/425)
+
 ## [0.51.4](https://github.com/MustardSeedNetworks/foundation/compare/v0.51.3...v0.51.4) (2026-12-15)
 
 
