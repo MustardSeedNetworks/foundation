@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.51.4](https://github.com/MustardSeedNetworks/foundation/compare/v0.51.3...v0.51.4) (2026-12-15)
+
+
+### Miscellaneous
+
+* **hooks:** add pre-commit with a commit/push stage split ([#431](https://github.com/MustardSeedNetworks/foundation/issues/431)) ([427d5dc](https://github.com/MustardSeedNetworks/foundation/commit/427d5dc7ca3e9aeedab102eb14a016f8f2d092a3)), closes [#430](https://github.com/MustardSeedNetworks/foundation/issues/430)
+
 ## [0.51.3](https://github.com/MustardSeedNetworks/foundation/compare/v0.51.2...v0.51.3) (2026-12-15)
 
 
