@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.51.2](https://github.com/MustardSeedNetworks/foundation/compare/v0.51.1...v0.51.2) (2026-12-15)
+
+
+### Miscellaneous
+
+* release main ([#427](https://github.com/MustardSeedNetworks/foundation/issues/427)) ([879fad2](https://github.com/MustardSeedNetworks/foundation/commit/879fad287656141ab072e383d517acc069a6586b))
+
+## [0.51.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.51.0...v0.51.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **ci:** rebase majors only on conflict ([#418](https://github.com/MustardSeedNetworks/foundation/issues/418)) ([7452240](https://github.com/MustardSeedNetworks/foundation/commit/7452240102d60ddd5221be917fbd8f83891d5b89))
+
+## [0.51.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.50.1...v0.51.0) (2026-12-15)
+
+
+### Features
+
+* **ifpolicy:** shared host-interface approval policy ([#420](https://github.com/MustardSeedNetworks/foundation/issues/420)) ([37f7d8b](https://github.com/MustardSeedNetworks/foundation/commit/37f7d8b69511f3de8c1f3af3cc7cfd0439b9c1cc))
+
 ## [0.50.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.50.0...v0.50.1) (2026-12-15)
 
 
