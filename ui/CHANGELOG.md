@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.7.2](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.7.1...auth-ui-v0.7.2) (2026-12-15)
+
+
+### Miscellaneous
+
+* **deps:** update dependency @biomejs/biome to v2.6.2 ([#192](https://github.com/MustardSeedNetworks/foundation/issues/192)) ([7944e28](https://github.com/MustardSeedNetworks/foundation/commit/7944e28770d7d91d99a693f69a76d7c8b0f7ba9d))
+
+## [0.7.1](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.7.0...auth-ui-v0.7.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **ci:** rebase majors only on conflict ([#418](https://github.com/MustardSeedNetworks/foundation/issues/418)) ([7452240](https://github.com/MustardSeedNetworks/foundation/commit/7452240102d60ddd5221be917fbd8f83891d5b89))
+
 ## [0.7.0](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.6.0...auth-ui-v0.7.0) (2026-12-14)
 
 
