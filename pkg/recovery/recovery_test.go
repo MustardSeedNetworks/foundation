@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -127,26 +128,30 @@ func TestOutstanding(t *testing.T) {
 
 func TestPollIssuesAgainAfterExpiry(t *testing.T) {
 	t.Parallel()
-	m := newManager(t, 30*time.Millisecond)
-	touch(t, m.TriggerPath())
-	first, _, err := m.Poll()
-	if err != nil {
-		t.Fatal(err)
-	}
-	old := readToken(t, first.Path)
+	// The bubble's clock moves only when the test sleeps, so expiry is
+	// exact: no wall-clock margin to lose under -race on a loaded runner.
+	synctest.Test(t, func(t *testing.T) {
+		m := newManager(t, DefaultTTL)
+		touch(t, m.TriggerPath())
+		first, _, err := m.Poll()
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := readToken(t, first.Path)
 
-	time.Sleep(60 * time.Millisecond)
-	touch(t, m.TriggerPath())
-	second, issued, err := m.Poll()
-	if err != nil || !issued {
-		t.Fatalf("Poll after expiry = %v, %v", issued, err)
-	}
-	if readToken(t, second.Path) == old {
-		t.Fatal("expired token was reissued unchanged")
-	}
-	if err = m.Recover(t.Context(), old, (&recorder{}).apply); !errors.Is(err, ErrMismatch) {
-		t.Fatalf("old token error = %v, want ErrMismatch", err)
-	}
+		time.Sleep(DefaultTTL)
+		touch(t, m.TriggerPath())
+		second, issued, err := m.Poll()
+		if err != nil || !issued {
+			t.Fatalf("Poll after expiry = %v, %v", issued, err)
+		}
+		if readToken(t, second.Path) == old {
+			t.Fatal("expired token was reissued unchanged")
+		}
+		if err = m.Recover(t.Context(), old, (&recorder{}).apply); !errors.Is(err, ErrMismatch) {
+			t.Fatalf("old token error = %v, want ErrMismatch", err)
+		}
+	})
 }
 
 func TestPollRefusesLinkedTrigger(t *testing.T) {
