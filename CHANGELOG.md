@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.51.2](https://github.com/MustardSeedNetworks/foundation/compare/v0.51.1...v0.51.2) (2026-12-15)
+
+
+### Miscellaneous
+
+* release main ([#427](https://github.com/MustardSeedNetworks/foundation/issues/427)) ([879fad2](https://github.com/MustardSeedNetworks/foundation/commit/879fad287656141ab072e383d517acc069a6586b))
+
 ## [0.51.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.51.0...v0.51.1) (2026-12-15)
 
 
