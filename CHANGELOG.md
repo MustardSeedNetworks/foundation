@@ -1,5 +1,61 @@
 # Changelog
 
+## [0.51.5](https://github.com/MustardSeedNetworks/foundation/compare/v0.51.4...v0.51.5) (2026-12-15)
+
+
+### Continuous Integration
+
+* **node:** install the npm that packageManager pins ([#426](https://github.com/MustardSeedNetworks/foundation/issues/426)) ([baaaee8](https://github.com/MustardSeedNetworks/foundation/commit/baaaee84db8e2633e031b657e2a0188dcc260b67)), closes [#425](https://github.com/MustardSeedNetworks/foundation/issues/425)
+
+## [0.51.4](https://github.com/MustardSeedNetworks/foundation/compare/v0.51.3...v0.51.4) (2026-12-15)
+
+
+### Miscellaneous
+
+* **hooks:** add pre-commit with a commit/push stage split ([#431](https://github.com/MustardSeedNetworks/foundation/issues/431)) ([427d5dc](https://github.com/MustardSeedNetworks/foundation/commit/427d5dc7ca3e9aeedab102eb14a016f8f2d092a3)), closes [#430](https://github.com/MustardSeedNetworks/foundation/issues/430)
+
+## [0.51.3](https://github.com/MustardSeedNetworks/foundation/compare/v0.51.2...v0.51.3) (2026-12-15)
+
+
+### Tests
+
+* **recovery:** run the expiry test on a synctest clock ([#422](https://github.com/MustardSeedNetworks/foundation/issues/422)) ([2b780be](https://github.com/MustardSeedNetworks/foundation/commit/2b780beb68a848adecea69a512e9dd6bd21c1790)), closes [#421](https://github.com/MustardSeedNetworks/foundation/issues/421)
+
+## [0.51.2](https://github.com/MustardSeedNetworks/foundation/compare/v0.51.1...v0.51.2) (2026-12-15)
+
+
+### Miscellaneous
+
+* release main ([#427](https://github.com/MustardSeedNetworks/foundation/issues/427)) ([879fad2](https://github.com/MustardSeedNetworks/foundation/commit/879fad287656141ab072e383d517acc069a6586b))
+
+## [0.51.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.51.0...v0.51.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **ci:** rebase majors only on conflict ([#418](https://github.com/MustardSeedNetworks/foundation/issues/418)) ([7452240](https://github.com/MustardSeedNetworks/foundation/commit/7452240102d60ddd5221be917fbd8f83891d5b89))
+
+## [0.51.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.50.1...v0.51.0) (2026-12-15)
+
+
+### Features
+
+* **ifpolicy:** shared host-interface approval policy ([#420](https://github.com/MustardSeedNetworks/foundation/issues/420)) ([37f7d8b](https://github.com/MustardSeedNetworks/foundation/commit/37f7d8b69511f3de8c1f3af3cc7cfd0439b9c1cc))
+
+## [0.50.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.50.0...v0.50.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **deps:** update module go.yaml.in/yaml/v3 to v4 ([#208](https://github.com/MustardSeedNetworks/foundation/issues/208)) ([4c72c42](https://github.com/MustardSeedNetworks/foundation/commit/4c72c42aae81ab51dd52ab9129505478d292eb97))
+
+## [0.50.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.49.0...v0.50.0) (2026-12-14)
+
+
+### Features
+
+* **stepup:** let a product check the step-up password itself ([#414](https://github.com/MustardSeedNetworks/foundation/issues/414)) ([c689a4e](https://github.com/MustardSeedNetworks/foundation/commit/c689a4e3bdc3d9cf7dfdf5ab32132225f982200b)), closes [#413](https://github.com/MustardSeedNetworks/foundation/issues/413)
+
 ## [0.49.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.48.0...v0.49.0) (2026-12-14)
 
 
