@@ -132,23 +132,19 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           set -euo pipefail
-          # `.[0] | select(...)` looked right and failed on the common case:
-          # with no open release PR, `.[0]` is null and `.labels` on null is a
-          # jq error, which under `set -e` would redden release-please on
-          # every quiet tick. Filter the array, then take the first.
           # Cadence (owner 2026-12-15): at most one automatic release a day.
           # Arming on every merge cut 87 foundation releases in the 30 days
           # to 2026-12-15. Downstream repos take foundation through Renovate,
           # which raises it weekly, so a faster cadence reached no one sooner;
           # a product that needs a fix now asks for a release and someone
-          # merges the release PR by hand. Arm only when the latest release is at least 20 hours old;
-          # until then the release PR keeps accumulating. 20 rather than 24 so
+          # merges the release PR by hand. Arm only when the latest release is
+          # at least 20 hours old; until then the release PR keeps accumulating. 20 rather than 24 so
           # the daily schedule tick is not held by a release that went out a
           # few minutes after the previous day's tick. To ship sooner, merge
           # the release PR by hand. With no release yet (a new repo) the gate
           # does not apply. The age is computed in gh's jq so the step needs no
           # GNU date, and it is read only when the call succeeded: gh api
-          # writes an error body to stdout (see the parent-SHA note below).
+          # writes an error body to stdout.
           min_age="${RELEASE_MIN_AGE_SECONDS:-72000}"
           if age="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" \
                       --jq '(now - (.published_at | fromdateiso8601)) | floor' 2>/dev/null)" \
@@ -156,6 +152,10 @@ jobs:
             echo "Holding: the latest release is ${age}s old (minimum ${min_age}s); not arming."
             exit 0
           fi
+          # `.[0] | select(...)` looked right and failed on the common case:
+          # with no open release PR, `.[0]` is null and `.labels` on null is a
+          # jq error, which under `set -e` would redden release-please on
+          # every quiet tick. Filter the array, then take the first.
           pr="$(gh pr list --repo "${GITHUB_REPOSITORY}" --head release-please--branches--main --state open \
                   --json number,labels \
                   --jq '[.[] | select((.labels | map(.name) | index("release: hold")) | not) | .number] | first // empty')"
