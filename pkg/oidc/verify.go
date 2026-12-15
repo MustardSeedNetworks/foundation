@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -20,6 +21,8 @@ type idClaims struct {
 	Email           string   `json:"email"`
 	EmailVerified   flexBool `json:"email_verified"`
 	Name            string   `json:"name"`
+	// AuthTime is optional unless the request sent max_age.
+	AuthTime *jwt.NumericDate `json:"auth_time"`
 
 	raw map[string]json.RawMessage
 }
@@ -111,6 +114,7 @@ func (p *Provider) verify(ctx context.Context, meta *metadata, raw, nonce string
 		EmailVerified: bool(claims.EmailVerified),
 		Name:          claims.Name,
 		Groups:        groups,
+		AuthTime:      authTime(claims.AuthTime),
 	}, nil
 }
 
@@ -128,4 +132,11 @@ func stringList(raw json.RawMessage) ([]string, error) {
 		return nil, errors.New("not a string or a list of strings")
 	}
 	return []string{one}, nil
+}
+
+func authTime(d *jwt.NumericDate) time.Time {
+	if d == nil {
+		return time.Time{}
+	}
+	return d.Time
 }
