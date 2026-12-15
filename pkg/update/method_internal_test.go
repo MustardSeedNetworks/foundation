@@ -6,6 +6,7 @@ import (
 	"archive/zip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -53,8 +54,9 @@ func TestZipInstallReplacesTheBinary(t *testing.T) {
 			t.Fatalf("%s = %q, %v; want %q", filepath.Base(path), got, err, want)
 		}
 	}
+	// Windows has no execute bit; elsewhere the binary must stay runnable.
 	info, err := os.Stat(exe)
-	if err != nil || info.Mode().Perm()&0o100 == 0 {
+	if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm()&0o100 == 0) {
 		t.Fatalf("installed binary mode = %v, %v; want executable", info.Mode(), err)
 	}
 }
