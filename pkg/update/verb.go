@@ -26,13 +26,16 @@ const (
 // the product call out: one left behind after checking was turned off is
 // dropped, and dropped reports that.
 func Due(dataDir string) (trigger Trigger, settings Settings, dropped bool, err error) {
-	settings, err = LoadSettings(dataDir)
+	// The request is taken first, so a settings file the verb cannot read
+	// still consumes it: otherwise a trigger that fires while the file exists
+	// would run the verb in a loop.
+	_, requested, err := TakeRequest(dataDir)
 	if err != nil {
 		return TriggerNone, Settings{}, false, err
 	}
-	_, requested, err := TakeRequest(dataDir)
+	settings, err = LoadSettings(dataDir)
 	if err != nil {
-		return TriggerNone, settings, false, err
+		return TriggerNone, Settings{}, requested, err
 	}
 	switch {
 	case requested && settings.CallsOut():
