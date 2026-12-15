@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: BUSL-1.1
+
+package update_test
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/update"
+)
+
+// Due runs before any network call, so it alone decides whether a scheduled
+// run calls out.
+func TestDueDecidesFromTheDataDirectory(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		settings    update.Settings
+		request     bool
+		want        update.Trigger
+		wantDropped bool
+	}{
+		{name: "default", want: update.TriggerNone},
+		{name: "checking only", settings: update.Settings{Check: true}, want: update.TriggerNone},
+		{name: "automatic", settings: update.Settings{Check: true, Automatic: true}, want: update.TriggerAutomatic},
+		{name: "requested", settings: update.Settings{Check: true}, request: true, want: update.TriggerRequest},
+		{
+			name: "request left after checking was turned off", request: true,
+			want: update.TriggerNone, wantDropped: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := update.SaveSettings(dir, tc.settings); err != nil {
+				t.Fatal(err)
+			}
+			if tc.request {
+				if err := update.SaveRequest(dir, update.Request{RequestedAt: time.Now(), By: "admin"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, _, dropped, err := update.Due(dir)
+			if err != nil || got != tc.want || dropped != tc.wantDropped {
+				t.Fatalf("Due = %q, dropped %v, %v; want %q, dropped %v", got, dropped, err, tc.want, tc.wantDropped)
+			}
+			if pending, err := update.PendingRequest(dir); err != nil || pending {
+				t.Fatalf("PendingRequest after Due = %v, %v; want the request taken", pending, err)
+			}
+		})
+	}
+}
+
+// The request file is written by the service account and taken by root, so
+// it gets the same strict read as the settings.
+func TestTakeRequestRefusesWhatItCannotTrust(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, update.RequestName),
+		[]byte(`{"requestedAt":"2026-12-14T00:00:00Z","by":"a","version":"0.0.1"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := update.TakeRequest(dir); err == nil {
+		t.Fatal("TakeRequest accepted a request naming a version")
+	}
+}
+
+func TestStatusRecordsTheOutcome(t *testing.T) {
+	at := time.Date(2026, 12, 14, 3, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		err  error
+		want update.Outcome
+	}{
+		{nil, update.OutcomeInstalled},
+		{fmt.Errorf("%w: latest is v0.28.0", update.ErrNotNewer), update.OutcomeUpToDate},
+		{update.ErrRunActive, update.OutcomeRunActive},
+		{fmt.Errorf("%w: health check", update.ErrRolledBack), update.OutcomeRolledBack},
+		{errors.New("verify: signature"), update.OutcomeFailed},
+	} {
+		dir := t.TempDir()
+		installed := ""
+		if tc.err == nil {
+			installed = "0.29.0"
+		}
+		if err := update.SaveStatus(dir, update.StatusFor(at, "0.28.0", installed, tc.err)); err != nil {
+			t.Fatal(err)
+		}
+		got, ok, err := update.LoadStatus(dir)
+		if err != nil || !ok || got.Outcome != tc.want || got.From != "0.28.0" || !got.At.Equal(at) {
+			t.Fatalf("status for %v = %+v, %v, %v; want %q", tc.err, got, ok, err, tc.want)
+		}
+		if (tc.err != nil) != (got.Error != "") {
+			t.Fatalf("status error = %q for %v", got.Error, tc.err)
+		}
+	}
+	if _, ok, err := update.LoadStatus(t.TempDir()); ok || err != nil {
+		t.Fatalf("LoadStatus with no attempt = %v, %v; want none", ok, err)
+	}
+}
+
+// A temp file left in the data directory, here a hard link to a file outside
+// it, is replaced rather than written through.
+func TestSaveNeverWritesThroughALeftoverTempFile(t *testing.T) {
+	dir := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "victim")
+	if err := os.WriteFile(outside, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(outside, filepath.Join(dir, update.SettingsName+".tmp")); err != nil {
+		t.Skipf("hard links unavailable: %v", err)
+	}
+	if err := update.SaveSettings(dir, update.Settings{Check: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(outside); err != nil || string(got) != "keep" { // #nosec G304 -- test fixture
+		t.Fatalf("the linked file = %q, %v; want it untouched", got, err)
+	}
+}

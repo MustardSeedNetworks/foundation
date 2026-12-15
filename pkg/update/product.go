@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: BUSL-1.1
+
+package update
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/release"
+)
+
+// ReleaseWorkflow is the workflow every fleet release is built and signed by.
+const ReleaseWorkflow = ".github/workflows/release.yml"
+
+// Product is one product's update policy: who signs its releases, and the
+// names its packages, services and install paths use. Every fleet product
+// publishes the same asset layout under its own Name, so the install table
+// derives its asset names from it.
+type Product struct {
+	// Name is the asset prefix, the systemd unit and the binary name: "seed".
+	Name string
+	// Repository is the GitHub owner/name whose release workflow signs the
+	// releases: "MustardSeedNetworks/seed".
+	Repository string
+	// LaunchdLabel is the macOS daemon's label: "com.seed".
+	LaunchdLabel string
+	// DarwinBinary is the binary the macOS package installs:
+	// "/usr/local/seed/seed".
+	DarwinBinary string
+	// WindowsService is the Windows service name, when the product registers
+	// one: "Seed". Empty means the Windows install has no service.
+	WindowsService string
+}
+
+var productName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
+// Validate reports a Product that would name the wrong files or service.
+func (p Product) Validate() error {
+	switch {
+	case !productName.MatchString(p.Name):
+		return fmt.Errorf("update: product name %q is not a lowercase identifier", p.Name)
+	case p.Repository == "":
+		return errors.New("update: product repository is empty")
+	case p.LaunchdLabel == "" || p.DarwinBinary == "":
+		return errors.New("update: product macOS launchd label and binary are required")
+	}
+	return nil
+}
+
+// Policy is the product's release identity: every bundle must be signed by
+// its repository's release workflow at the target tag.
+func (p Product) Policy() release.Policy {
+	return release.Policy{
+		Repository:      p.Repository,
+		Workflow:        ReleaseWorkflow,
+		ProvenanceAsset: p.Name + "-slsa-provenance.intoto.jsonl",
+	}
+}
+
+// ReleaseNotesURL is the page that describes version (without the leading
+// v), when releases come from GitHub. A mirror or a directory has none.
+func (p Product) ReleaseNotesURL(source, version string) string {
+	if source != DefaultSource {
+		return ""
+	}
+	return "https://github.com/" + p.Repository + "/releases/tag/v" + version
+}
