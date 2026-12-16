@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: BUSL-1.1
+
+package openapi
+
+import (
+	"fmt"
+	"reflect"
+	"strings"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+)
+
+// errorSchema is [apierr.Body], the body every failed request answers with
+// (ADR-0006), as an OpenAPI schema object. It is reflected from the Go type,
+// so the document cannot describe a field the daemon does not send, and the
+// code is enumerated from the closed set. Generate publishes it as
+// components.schemas.Error.
+func errorSchema() map[string]any {
+	s := objectSchema(reflect.TypeFor[apierr.Body]())
+	props, _ := s["properties"].(map[string]any)
+	code, _ := props["code"].(map[string]any)
+	enum := make([]any, 0, len(apierr.Codes()))
+	for _, c := range apierr.Codes() {
+		enum = append(enum, string(c))
+	}
+	code["enum"] = enum
+	return s
+}
+
+// objectSchema covers the kinds apierr.Body is built from. A field of any
+// other kind panics: it means Body grew a field this schema would misdescribe,
+// and the test that calls errorSchema fails before a release does.
+func objectSchema(t reflect.Type) map[string]any {
+	props := map[string]any{}
+	var required []any
+	for f := range t.Fields() {
+		name, opts, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if name == "" || name == "-" || !f.IsExported() {
+			continue
+		}
+		props[name] = fieldSchema(f.Type)
+		if !strings.Contains(opts, "omitempty") {
+			required = append(required, name)
+		}
+	}
+	s := map[string]any{"type": "object", "properties": props}
+	if len(required) > 0 {
+		s["required"] = required
+	}
+	return s
+}
+
+func fieldSchema(t reflect.Type) map[string]any {
+	switch t.Kind() {
+	case reflect.String:
+		return map[string]any{"type": "string"}
+	case reflect.Int, reflect.Int32, reflect.Int64:
+		return map[string]any{"type": "integer"}
+	case reflect.Slice:
+		return map[string]any{"type": "array", "items": fieldSchema(t.Elem())}
+	case reflect.Struct:
+		return objectSchema(t)
+	}
+	panic(fmt.Sprintf("openapi: apierr.Body has a %s field the error schema cannot describe", t.Kind()))
+}

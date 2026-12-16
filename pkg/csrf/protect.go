@@ -64,7 +64,7 @@ func ProtectKeyed(mgr *Manager, sessionKey SessionKeyFunc, writeErr ErrorFunc, n
 				next(w, r)
 				return
 			}
-			clientToken := r.Header.Get(csrfHeaderName)
+			clientToken := r.Header.Get(HeaderName)
 			switch err := mgr.Validate(key, clientToken); {
 			case err == nil:
 				// passes
