@@ -122,6 +122,14 @@ func TestVerifier_RefusesTheWrongSecretsCode(t *testing.T) {
 	}
 }
 
+func TestVerifier_RefusesAnEmptySecret(t *testing.T) {
+	t.Parallel()
+	v := NewVerifier(func() time.Time { return at(verifierStep) })
+	if err := v.Verify("", codeAt(t, "", verifierStep)); !errors.Is(err, ErrNotEnrolled) {
+		t.Fatalf("Verify with no secret = %v, want ErrNotEnrolled", err)
+	}
+}
+
 func TestVerifier_RefusesMalformedCodes(t *testing.T) {
 	t.Parallel()
 	secret := newSecret(t)
