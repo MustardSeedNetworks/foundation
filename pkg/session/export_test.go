@@ -2,12 +2,14 @@
 
 package session
 
-// MaxSessions and ReuseGrace expose the bounds the tests drive.
+// The bounds the tests drive.
 const (
-	MaxSessions = maxSessions
-	ReuseGrace  = reuseGrace
-	MaxPending  = maxPending
-	MaxLocal    = maxLocal
+	MaxAccountSessions = maxAccountSessions
+	MaxSessions        = maxSessions
+	ReuseGrace         = reuseGrace
+	MaxAccountPending  = maxAccountPending
+	MaxPending         = maxPending
+	MaxLocal           = maxLocal
 )
 
 // PendingEntries is how many pending second-factor tokens the manager holds.

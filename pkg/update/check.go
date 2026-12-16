@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: BUSL-1.1
+
+package update
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/release"
+)
+
+// ErrCheckOff reports a check asked for while the operator has not turned
+// checking on. No request was made.
+var ErrCheckOff = errors.New("update checking is off")
+
+// DefaultCheckInterval is how often the daemon looks for a release while
+// checking is on.
+const DefaultCheckInterval = 6 * time.Hour
+
+// checkTimeout bounds one lookup, so a dead source cannot pile up checks.
+const checkTimeout = 30 * time.Second
+
+// Availability is what the last check found, for the UI's notice.
+type Availability struct {
+	CheckedAt time.Time `json:"checkedAt"`
+	Running   string    `json:"running"`
+	Latest    string    `json:"latest,omitempty"`
+	Available bool      `json:"available"`
+	// NotesURL is the release's notes page; empty for a mirror or directory.
+	NotesURL string `json:"notesUrl,omitempty"`
+	// Error is why the last check failed, when it did.
+	Error string `json:"error,omitempty"`
+}
+
+// Checker is the daemon's half: it looks up the newest release while the
+// operator has turned checking on, and never otherwise. It only reads the
+// source's latest tag. Installing is the privileged verb's job, after it
+// verifies the release.
+type Checker struct {
+	Product Product
+	DataDir string
+	// Running is the running version, with or without the leading v.
+	Running string
+	// NewSource resolves the saved source; release.ParseSource when nil.
+	NewSource func(spec, repository string, client *http.Client) (release.Source, error)
+	Client    *http.Client
+	Interval  time.Duration
+	Log       *slog.Logger
+	// Now is the clock; time.Now when nil.
+	Now func() time.Time
+
+	mu   sync.Mutex
+	last Availability
+	have bool
+}
+
+// Last returns the most recent check, and false before the first one.
+func (c *Checker) Last() (Availability, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.last, c.have
+}
+
+// Check looks up the newest release now. It returns ErrCheckOff, having made
+// no request, unless the saved settings let the product call out.
+func (c *Checker) Check(ctx context.Context) (Availability, error) {
+	settings, err := LoadSettings(c.DataDir)
+	if err != nil {
+		return Availability{}, err
+	}
+	if !settings.CallsOut() {
+		c.mu.Lock()
+		c.last, c.have = Availability{}, false
+		c.mu.Unlock()
+		return Availability{}, ErrCheckOff
+	}
+	now := time.Now
+	if c.Now != nil {
+		now = c.Now
+	}
+	running := strings.TrimPrefix(c.Running, "v")
+	avail := Availability{CheckedAt: now().UTC(), Running: running}
+	latest, err := c.latest(ctx, settings.SourceSpec())
+	if err != nil {
+		avail.Error = err.Error()
+		c.log().WarnContext(ctx, "update check failed", "event", "update.check_failed", "error", err)
+	} else {
+		avail.Latest = strings.TrimPrefix(latest, "v")
+		avail.Available = Newer(avail.Latest, running)
+		if avail.Available {
+			avail.NotesURL = c.Product.ReleaseNotesURL(settings.SourceSpec(), avail.Latest)
+		}
+		c.log().InfoContext(ctx, "update check",
+			"event", "update.checked", "running", running, "latest", avail.Latest, "available", avail.Available)
+	}
+	c.mu.Lock()
+	c.last, c.have = avail, true
+	c.mu.Unlock()
+	if err != nil {
+		return avail, fmt.Errorf("find the latest release: %w", err)
+	}
+	return avail, nil
+}
+
+func (c *Checker) latest(ctx context.Context, spec string) (string, error) {
+	parse := release.ParseSource
+	if c.NewSource != nil {
+		parse = c.NewSource
+	}
+	client := c.Client
+	if client == nil {
+		client = &http.Client{Timeout: checkTimeout}
+	}
+	src, err := parse(spec, c.Product.Repository, client)
+	if err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+	return src.Latest(ctx)
+}
+
+// Run checks at once and then every Interval until ctx ends. Each round
+// re-reads the settings, so turning checking off stops the requests without a
+// restart.
+func (c *Checker) Run(ctx context.Context) {
+	interval := c.Interval
+	if interval <= 0 {
+		interval = DefaultCheckInterval
+	}
+	tick := time.NewTicker(interval)
+	defer tick.Stop()
+	for {
+		_, _ = c.Check(ctx) // a failed round is logged in Check and waits for the next
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+func (c *Checker) log() *slog.Logger {
+	if c.Log != nil {
+		return c.Log
+	}
+	return slog.Default()
+}

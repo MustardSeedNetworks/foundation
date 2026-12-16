@@ -265,6 +265,11 @@ func TestDisable(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, true)
 	secret := f.enrol(t)
+	// Spend this step, then disable and re-enrol inside it: the new secret
+	// starts from a clean slate, so its first code is not refused as a replay.
+	if err := f.auth.Verify(f.code(t, secret)); err != nil {
+		t.Fatal(err)
+	}
 	if err := f.auth.Disable(); err != nil {
 		t.Fatal(err)
 	}
@@ -274,8 +279,6 @@ func TestDisable(t *testing.T) {
 	if err := f.auth.Verify(f.code(t, secret)); !errors.Is(err, totp.ErrNotEnrolled) {
 		t.Fatalf("got %v", err)
 	}
-	// Re-enrolling with the same app works from a clean slate.
-	f.clock.Advance(30 * time.Second)
 	f.enrol(t)
 }
 

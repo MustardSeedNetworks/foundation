@@ -27,17 +27,19 @@ type Enrolment struct {
 	URI string
 }
 
-// Authenticator enrols, verifies and removes the account's TOTP secret. Create
-// it with [New]; it is safe for concurrent use.
+// Authenticator enrols, verifies and removes the TOTP secret of a
+// single-account product's one account, kept in pkg/credstore. A product with
+// many accounts keeps their secrets itself and verifies through a [Verifier].
+// Create it with [New]; it is safe for concurrent use.
 type Authenticator struct {
 	store  Store
 	issuer string
 	now    func() time.Time
+	codes  *Verifier
 
 	mu       sync.Mutex
 	staged   string
 	stagedAt time.Time
-	lastStep uint64
 }
 
 // New returns an authenticator over store. issuer names the product in
@@ -46,7 +48,7 @@ func New(store Store, issuer string, now func() time.Time) *Authenticator {
 	if now == nil {
 		now = time.Now
 	}
-	return &Authenticator{store: store, issuer: issuer, now: now}
+	return &Authenticator{store: store, issuer: issuer, now: now, codes: NewVerifier(now)}
 }
 
 // Enabled reports whether the account has a TOTP secret.
@@ -89,9 +91,8 @@ func (a *Authenticator) ConfirmEnrolment(code string) error {
 		a.staged = ""
 		return ErrNoEnrolment
 	}
-	step, ok := verify(a.staged, code, a.now())
-	if !ok {
-		return ErrInvalidCode
+	if err := a.codes.Verify(a.staged, code); err != nil {
+		return err
 	}
 	staged := a.staged
 	err := a.store.Update(func(acct *credstore.Account) error {
@@ -104,7 +105,7 @@ func (a *Authenticator) ConfirmEnrolment(code string) error {
 	if err != nil {
 		return err
 	}
-	a.staged, a.lastStep = "", step
+	a.staged = ""
 	return nil
 }
 
@@ -118,28 +119,14 @@ func (a *Authenticator) Verify(code string) error {
 	if acct.TOTPSecret == "" {
 		return ErrNotEnrolled
 	}
-	step, ok := verify(acct.TOTPSecret, code, a.now())
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if !ok || step <= a.lastStep {
-		return ErrInvalidCode
-	}
-	a.lastStep = step
-	return nil
+	return a.codes.Verify(acct.TOTPSecret, code)
 }
 
 // Disable removes the stored secret. The product must have re-proved the
 // password (and a code) first; this package does not know who is asking.
 func (a *Authenticator) Disable() error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	err := a.store.Update(func(acct *credstore.Account) error {
+	return a.store.Update(func(acct *credstore.Account) error {
 		acct.TOTPSecret = ""
 		return nil
 	})
-	if err != nil {
-		return err
-	}
-	a.lastStep = 0
-	return nil
 }
