@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.54.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.53.0...v0.54.0) (2026-12-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* **route,apierr,openapi:** openapi.Options.ErrorSchema is removed; delete the product's errorschema.go. csrf exports HeaderName.
+
+### Features
+
+* **atomicfile:** atomic durable file write outside a private dir ([#461](https://github.com/MustardSeedNetworks/foundation/issues/461)) ([ad7aa66](https://github.com/MustardSeedNetworks/foundation/commit/ad7aa66fbc72f3c2490c7f4675610de4c96b8c4b)), closes [#460](https://github.com/MustardSeedNetworks/foundation/issues/460)
+* **passwordpolicy:** HIBP k-anonymity BreachChecker ([#458](https://github.com/MustardSeedNetworks/foundation/issues/458)) ([8deea5d](https://github.com/MustardSeedNetworks/foundation/commit/8deea5db6eed76335a153ef7604438c221257e5e)), closes [#457](https://github.com/MustardSeedNetworks/foundation/issues/457)
+* **route,apierr,openapi:** shared security headers, CORS guard, strict JSON decode and error schema ([#456](https://github.com/MustardSeedNetworks/foundation/issues/456)) ([cb9aa5e](https://github.com/MustardSeedNetworks/foundation/commit/cb9aa5e48e8ca05e1a67c39d466f07cc61eda910)), closes [#455](https://github.com/MustardSeedNetworks/foundation/issues/455)
+* **supportbundle:** shared backup archive, bundle and restore ([#465](https://github.com/MustardSeedNetworks/foundation/issues/465)) ([45429ae](https://github.com/MustardSeedNetworks/foundation/commit/45429aec73c1b5c3f383afebe132a11d0197b05a))
+* **truststore:** shared install-ca CLI runner ([#452](https://github.com/MustardSeedNetworks/foundation/issues/452)) ([35f0adb](https://github.com/MustardSeedNetworks/foundation/commit/35f0adb5a9e0d47f2a18a038265302164db2bb32)), closes [#451](https://github.com/MustardSeedNetworks/foundation/issues/451)
+* **winservice:** shared Windows service host ([#454](https://github.com/MustardSeedNetworks/foundation/issues/454)) ([4ebb560](https://github.com/MustardSeedNetworks/foundation/commit/4ebb560baf7e41b9f679c3fd0c81951761c660c1)), closes [#453](https://github.com/MustardSeedNetworks/foundation/issues/453)
+
+
+### Bug Fixes
+
+* **winservice:** wait for the service to be gone after Uninstall ([#467](https://github.com/MustardSeedNetworks/foundation/issues/467)) ([2cac290](https://github.com/MustardSeedNetworks/foundation/commit/2cac2909b7f04c871e41a86dd2fcb55aa12bee00)), closes [#466](https://github.com/MustardSeedNetworks/foundation/issues/466)
+
 ## [0.53.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.52.0...v0.53.0) (2026-12-16)
 
 
