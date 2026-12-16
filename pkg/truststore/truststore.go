@@ -7,7 +7,10 @@
 //
 // Seed, stem and niac each carried a copy of this code. It lives here once;
 // a product keeps only its policy (its name, port, per-OS install directories
-// and command-line flags) and passes it in.
+// and help text) and passes it in. [CLI] is the subcommand itself: its flags
+// (--cert, --uninstall, --print-fingerprint), the choice of action, and, for a
+// product whose certificate is in the operator's own data directory, the
+// administrator command an unprivileged run prints.
 //
 // # Trust store
 //
