@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.1.0 (2026-12-16)
+
+
+### Features
+
+* **topology-map:** shared topology map package in ui/ ([#449](https://github.com/MustardSeedNetworks/foundation/issues/449)) ([a21a1f9](https://github.com/MustardSeedNetworks/foundation/commit/a21a1f9e7e1273582fdf09f746e0dd5028b83d1a))
+
+
+### Miscellaneous
+
+* **deps:** lock file maintenance ([#119](https://github.com/MustardSeedNetworks/foundation/issues/119)) ([4512dad](https://github.com/MustardSeedNetworks/foundation/commit/4512dad90aced8ec55717ee3c7d96cfc0726cf32))
+* **deps:** lock file maintenance ([#133](https://github.com/MustardSeedNetworks/foundation/issues/133)) ([4a2efa9](https://github.com/MustardSeedNetworks/foundation/commit/4a2efa950135d3a95a468e8e1739509b296c2c52))
+* **deps:** lock file maintenance ([#193](https://github.com/MustardSeedNetworks/foundation/issues/193)) ([7fe92eb](https://github.com/MustardSeedNetworks/foundation/commit/7fe92ebdaed2c1827016d0e6c504430b3ffbe5b1))
