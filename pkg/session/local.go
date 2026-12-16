@@ -10,9 +10,13 @@ const (
 	// copy taken off the host is worthless within a day.
 	LocalTTL = 24 * time.Hour
 
-	// maxLocal keeps the credential just published and the one before it, so
-	// a command still running on the old one is not cut off by a republish.
+	// maxLocal keeps, per account, the credential just published and the one
+	// before it, so a command still running on the old one is not cut off by a
+	// republish.
 	maxLocal = 2
+
+	// maxLocalTotal bounds local credentials across accounts.
+	maxLocalTotal = 256
 )
 
 // Local is the credential a daemon publishes, owner-only, for its own command
@@ -25,10 +29,11 @@ type Local struct {
 
 // IssueLocal opens a [KindLocal] session for username and returns its bearer.
 // It is verified by [Manager.Authenticate] like any access token, ends with
-// the account epoch and with [Manager.RevokeAll], and lasts [LocalTTL]. A
-// third issue ends the oldest of the two kept.
+// the account epoch, with [Manager.RevokeAccount] and [Manager.RevokeAll], and
+// lasts [LocalTTL]. A third issue for one account ends that account's oldest
+// of the two kept.
 func (m *Manager) IssueLocal(username string) (Local, error) {
-	epoch := m.cfg.Epoch()
+	epoch := m.cfg.Epoch(username)
 	if epoch == 0 {
 		return Local{}, ErrNoEpoch
 	}
@@ -50,9 +55,7 @@ func (m *Manager) IssueLocal(username string) (Local, error) {
 	if err != nil {
 		return Local{}, err
 	}
-	if m.countLocked(KindLocal) >= maxLocal {
-		m.dropOldestLocked(KindLocal)
-	}
+	m.makeRoomLocked(KindLocal, username, maxLocal, maxLocalTotal)
 	m.sessions[id] = s
 	return Local{Token: token, Expires: s.expires}, nil
 }

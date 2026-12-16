@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: BUSL-1.1
 
-// Package totp is RFC 6238 time-based one-time passwords for the one account
-// of a single-admin product, with the secret kept in pkg/credstore.
+// Package totp is RFC 6238 time-based one-time passwords. [Verifier] checks
+// codes for any number of accounts whose secrets the product keeps;
+// [Authenticator] is the single-account form, with the one secret kept in
+// pkg/credstore.
 //
 // Parameters are the ones every authenticator app supports: HMAC-SHA1, six
 // digits, a 30 second step, and one step of clock drift accepted either way.
-// A code is good once: the last accepted step is remembered and a code from
-// that step or an earlier one is refused, so a code seen over a shoulder or in
-// a proxy log cannot be replayed inside its validity window (RFC 6238 §5.2).
+// A code is good once: the last accepted step is remembered per account and a
+// code from that step or an earlier one is refused, so a code seen over a
+// shoulder or in a proxy log cannot be replayed inside its validity window
+// (RFC 6238 §5.2).
 //
 // The last accepted step is in memory. A restart forgets it, which reopens the
 // replay window for at most the 90 seconds a code stays valid; restarting needs

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 
-// Package session is the browser and API session shared by single-account
-// products: a short-lived access JWT plus a rotating refresh token, carried in
-// HttpOnly, Secure, SameSite=Strict cookies.
+// Package session is the browser and API session shared by the products, one
+// account or many: a short-lived access JWT plus a rotating refresh token,
+// carried in HttpOnly, Secure, SameSite=Strict cookies.
 //
 // Sessions live in memory. A restart ends every session, which is the
 // behaviour stem and trellis already have; a product that keeps its signing
@@ -14,9 +14,12 @@
 // a stolen refresh token or changing the password ends every token of that
 // session at once, with no per-token list to grow.
 //
-// The account epoch from pkg/credstore is checked on every request, so a
-// password change or recovery invalidates sessions even if a product forgets
-// to call [Manager.RevokeAll].
+// Every session belongs to one account, and that account's epoch is checked
+// on every request, so a password change or recovery invalidates its sessions
+// even if a product forgets to call [Manager.RevokeAccount]. The epoch is the
+// product's: pkg/credstore's for a single-account product, a per-user token
+// version for a multi-user one. Bounds are per account too, so one account's
+// logins never evict another account's sessions.
 //
 // Two credentials sit beside the browser session, and neither adds a second
 // way to authenticate. A pending second-factor token ([Manager.BeginSecondFactor])
@@ -49,9 +52,16 @@ const (
 	// MinKeyBytes is the shortest accepted signing key.
 	MinKeyBytes = 32
 
-	// maxSessions bounds memory. One operator has a handful; past this the
-	// oldest session is dropped.
-	maxSessions = 256
+	// maxAccountSessions bounds one account's browser sessions; past it that
+	// account's oldest is dropped. A person has a handful of browsers, so
+	// reaching it means a script or a leaked password, and only that account
+	// pays.
+	maxAccountSessions = 32
+
+	// maxSessions bounds memory across accounts. Reaching it takes this many
+	// sessions spread over at least maxSessions/maxAccountSessions accounts;
+	// past it the oldest browser session of any account is dropped.
+	maxSessions = 4096
 
 	// reuseGrace is how long a rotated-out refresh token is treated as a
 	// benign race (two tabs refreshing at once) rather than theft.
@@ -66,8 +76,8 @@ var (
 	// ErrInvalidToken covers every reason a token is not honoured: malformed,
 	// wrong signature, expired, session ended, or account epoch changed.
 	ErrInvalidToken = errors.New("invalid session token")
-	// ErrNoEpoch is returned when the account epoch cannot be read, so no
-	// session can be proven current. Products stop authenticating.
+	// ErrNoEpoch is returned when the account's epoch cannot be read, or the
+	// account does not exist, so no session can be proven current.
 	ErrNoEpoch = errors.New("session: account epoch unavailable")
 )
 
@@ -83,9 +93,13 @@ type Config struct {
 	// Lifetime is the absolute life of a session from login. Refreshing never
 	// extends it.
 	Lifetime time.Duration
-	// Epoch returns the account's current epoch (credstore.Account.Epoch). It
-	// must return 0 when it cannot say, which no token matches.
-	Epoch func() uint64
+	// Epoch returns the named account's current epoch: credstore.Account.Epoch
+	// for a single-account product, the user's token version for a multi-user
+	// one. It must return 0 when the account does not exist or its epoch cannot
+	// be read, which no token matches. It is called once per authenticated
+	// request and never with the manager's lock held, so it may read a
+	// database.
+	Epoch func(account string) uint64
 	// CSRF holds the per-session CSRF tokens. The session retires a token's
 	// entry when the access token behind it is replaced or revoked.
 	CSRF *csrf.Manager
@@ -217,7 +231,7 @@ func New(cfg Config) (*Manager, error) {
 // a second factor enrolled signs in through [Manager.BeginSecondFactor] and
 // [Manager.FinishSecondFactor] instead.
 func (m *Manager) Start(username string) (Tokens, error) {
-	epoch := m.cfg.Epoch()
+	epoch := m.cfg.Epoch(username)
 	if epoch == 0 {
 		return Tokens{}, ErrNoEpoch
 	}
@@ -233,9 +247,7 @@ func (m *Manager) startLocked(username string, epoch uint64, now time.Time) (Tok
 	}
 	s := &session{id: id, kind: KindBrowser, username: username, epoch: epoch, created: now, expires: now.Add(m.cfg.Lifetime)}
 	m.sweepLocked(now)
-	if m.countLocked(KindBrowser) >= maxSessions {
-		m.dropOldestLocked(KindBrowser)
-	}
+	m.makeRoomLocked(KindBrowser, username, maxAccountSessions, maxSessions)
 	m.sessions[id] = s
 	return m.issueLocked(s, now)
 }
@@ -246,6 +258,11 @@ func (m *Manager) startLocked(username string, epoch uint64, now time.Time) (Tok
 // whole session.
 func (m *Manager) Refresh(refreshToken string) (Tokens, error) {
 	hash := hashToken(refreshToken)
+	account, ok := m.refreshAccount(hash)
+	if !ok {
+		return Tokens{}, ErrInvalidToken
+	}
+	epoch := m.cfg.Epoch(account)
 	now := m.now()
 
 	m.mu.Lock()
@@ -261,11 +278,24 @@ func (m *Manager) Refresh(refreshToken string) (Tokens, error) {
 		}
 		return Tokens{}, ErrInvalidToken
 	}
-	if epoch := m.cfg.Epoch(); epoch == 0 || epoch != s.epoch {
+	if epoch == 0 || epoch != s.epoch {
 		m.endLocked(s)
 		return Tokens{}, ErrInvalidToken
 	}
 	return m.issueLocked(s, now)
+}
+
+// refreshAccount names the account behind a refresh-token hash, so its epoch
+// can be read before the lock is taken. Refresh looks the hash up again under
+// the lock; a session's account never changes, so the two agree.
+func (m *Manager) refreshAccount(hash string) (string, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s := m.sessions[m.refresh[hash]]
+	if s == nil {
+		return "", false
+	}
+	return s.username, true
 }
 
 // issueLocked mints the token pair for s and rotates its refresh token.
@@ -329,7 +359,7 @@ func (m *Manager) Authenticate(access string) (Claims, error) {
 	if err != nil {
 		return Claims{}, err
 	}
-	epoch := m.cfg.Epoch()
+	epoch := m.cfg.Epoch(c.Subject)
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -375,8 +405,26 @@ func (m *Manager) Revoke(sessionID string) {
 	}
 }
 
+// RevokeAccount ends every session, local credential and pending
+// second-factor step of one account, for its password change, a change to its
+// role, or its removal. Other accounts are untouched.
+func (m *Manager) RevokeAccount(account string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, s := range m.sessions {
+		if s.username == account {
+			m.endLocked(s)
+		}
+	}
+	for hash, p := range m.pending {
+		if p.username == account {
+			delete(m.pending, hash)
+		}
+	}
+}
+
 // RevokeAll ends every session, local credential and pending second-factor
-// step, for a password change or recovery.
+// step of every account, for a recovery or a replaced signing policy.
 func (m *Manager) RevokeAll() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -405,27 +453,33 @@ func (m *Manager) sweepLocked(now time.Time) {
 	}
 }
 
-// countLocked and dropOldestLocked work per kind, so browser logins never
-// evict the local credential and a republished local credential never
-// evicts a browser.
-func (m *Manager) countLocked(kind Kind) int {
-	n := 0
+// makeRoomLocked drops a session of kind so one more fits: account's oldest
+// when account holds perAccount of them, otherwise the oldest of any account
+// when there are total of them. Bounds are per kind, so browser logins never
+// evict a local credential and a republished local credential never evicts a
+// browser.
+func (m *Manager) makeRoomLocked(kind Kind, account string, perAccount, total int) {
+	var n, mine int
+	var oldest, oldestMine *session
 	for _, s := range m.sessions {
-		if s.kind == kind {
-			n++
+		if s.kind != kind {
+			continue
 		}
-	}
-	return n
-}
-
-func (m *Manager) dropOldestLocked(kind Kind) {
-	var oldest *session
-	for _, s := range m.sessions {
-		if s.kind == kind && (oldest == nil || s.created.Before(oldest.created)) {
+		n++
+		if oldest == nil || s.created.Before(oldest.created) {
 			oldest = s
 		}
+		if s.username == account {
+			mine++
+			if oldestMine == nil || s.created.Before(oldestMine.created) {
+				oldestMine = s
+			}
+		}
 	}
-	if oldest != nil {
+	switch {
+	case mine >= perAccount:
+		m.endLocked(oldestMine)
+	case n >= total:
 		m.endLocked(oldest)
 	}
 }
