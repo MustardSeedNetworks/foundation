@@ -134,7 +134,7 @@ func TestLocal_SeparateFromTheBrowserCap(t *testing.T) {
 	f.clock.Advance(time.Second)
 	oldest := f.start(t)
 	f.clock.Advance(time.Second)
-	for range session.MaxSessions {
+	for range session.MaxAccountSessions {
 		f.start(t)
 		f.clock.Advance(time.Millisecond)
 	}

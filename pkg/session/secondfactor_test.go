@@ -277,7 +277,7 @@ func TestSecondFactor_PendingIsBoundedAndSwept(t *testing.T) {
 	browser := f.start(t)
 	oldest := f.begin(t)
 	f.clock.Advance(time.Second)
-	for range session.MaxPending - 1 {
+	for range session.MaxAccountPending - 1 {
 		f.begin(t)
 		f.clock.Advance(time.Millisecond)
 	}
@@ -285,8 +285,8 @@ func TestSecondFactor_PendingIsBoundedAndSwept(t *testing.T) {
 		t.Fatalf("dropped before the cap: %v", err)
 	}
 	newest := f.begin(t)
-	if f.m.PendingEntries() != session.MaxPending {
-		t.Fatalf("PendingEntries = %d, want %d", f.m.PendingEntries(), session.MaxPending)
+	if f.m.PendingEntries() != session.MaxAccountPending {
+		t.Fatalf("PendingEntries = %d, want %d", f.m.PendingEntries(), session.MaxAccountPending)
 	}
 	if _, err := f.m.PendingUser(oldest.Token); !errors.Is(err, session.ErrInvalidToken) {
 		t.Fatal("the oldest pending token survived the cap")
@@ -311,6 +311,8 @@ func TestSecondFactor_PendingIsBoundedAndSwept(t *testing.T) {
 func TestSecondFactor_TokensAreBoundToTheirAccount(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
+	f.setEpoch("alice", 1)
+	f.setEpoch("bob", 1)
 	alice, err := f.m.BeginSecondFactor("alice")
 	if err != nil {
 		t.Fatal(err)

@@ -9,10 +9,14 @@ const (
 	// A constant, like [AccessTTL]: the token proves only the password stage.
 	PendingTTL = 5 * time.Minute
 
-	// maxPending bounds memory. Minting one needs the account's password, so
-	// the bound is against a stuck client, not a flood; past it the oldest is
-	// dropped.
-	maxPending = 64
+	// maxAccountPending bounds one account's pending tokens. Minting one needs
+	// the account's password, so the bound is against a stuck client, not a
+	// flood; past it that account's oldest is dropped, and no other account's.
+	maxAccountPending = 8
+
+	// maxPending bounds memory across accounts; past it the oldest pending
+	// token of any account is dropped.
+	maxPending = 1024
 )
 
 // Pending is the token a password stage hands back when a second factor is
@@ -34,7 +38,7 @@ type pending struct {
 // BeginSecondFactor records that username passed the password stage and
 // returns the token the second-factor step redeems. It opens no session.
 func (m *Manager) BeginSecondFactor(username string) (Pending, error) {
-	epoch := m.cfg.Epoch()
+	epoch := m.cfg.Epoch(username)
 	if epoch == 0 {
 		return Pending{}, ErrNoEpoch
 	}
@@ -48,9 +52,7 @@ func (m *Manager) BeginSecondFactor(username string) (Pending, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sweepPendingLocked(now)
-	if len(m.pending) >= maxPending {
-		m.dropOldestPendingLocked()
-	}
+	m.makePendingRoomLocked(username)
 	m.pending[hashToken(token)] = p
 	return Pending{Token: token, Expires: p.expires}, nil
 }
@@ -61,12 +63,16 @@ func (m *Manager) BeginSecondFactor(username string) (Pending, error) {
 // [Manager.FinishSecondFactor], never between PendingUser and a later call,
 // or concurrent requests on one token would each get a guess.
 func (m *Manager) PendingUser(token string) (string, error) {
-	epoch := m.cfg.Epoch()
+	hash := hashToken(token)
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	p, err := m.livePendingLocked(hashToken(token), epoch)
+	p, err := m.livePendingLocked(hash)
+	m.mu.Unlock()
 	if err != nil {
 		return "", err
+	}
+	if !m.epochHolds(p) {
+		m.dropPending(hash, p)
+		return "", ErrInvalidToken
 	}
 	return p.username, nil
 }
@@ -87,7 +93,7 @@ func (m *Manager) FinishSecondFactor(token string, verify func(username string) 
 	if err := verify(p.username); err != nil {
 		return Tokens{}, err
 	}
-	epoch := m.cfg.Epoch()
+	epoch := m.cfg.Epoch(p.username)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if epoch == 0 || epoch != p.epoch {
@@ -96,33 +102,55 @@ func (m *Manager) FinishSecondFactor(token string, verify func(username string) 
 	return m.startLocked(p.username, epoch, m.now())
 }
 
-// claimPending removes a live pending entry and returns it.
+// claimPending removes a live pending entry and returns it, provided the
+// account epoch it was minted in is still current. The entry is spent either
+// way.
 func (m *Manager) claimPending(token string) (*pending, error) {
-	epoch := m.cfg.Epoch()
 	hash := hashToken(token)
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	p, err := m.livePendingLocked(hash, epoch)
+	p, err := m.livePendingLocked(hash)
+	if err == nil {
+		delete(m.pending, hash)
+	}
+	m.mu.Unlock()
 	if err != nil {
 		return nil, err
 	}
-	delete(m.pending, hash)
+	if !m.epochHolds(p) {
+		return nil, ErrInvalidToken
+	}
 	return p, nil
 }
 
-// livePendingLocked is the pending state behind hash while it is unexpired
-// and the account epoch it was minted in is still current. An expired or
-// superseded entry is removed.
-func (m *Manager) livePendingLocked(hash string, epoch uint64) (*pending, error) {
+// livePendingLocked is the pending state behind hash while it is unexpired.
+// An expired entry is removed. The epoch is checked by the caller, outside
+// the lock.
+func (m *Manager) livePendingLocked(hash string) (*pending, error) {
 	p := m.pending[hash]
 	if p == nil {
 		return nil, ErrInvalidToken
 	}
-	if !m.now().Before(p.expires) || epoch == 0 || epoch != p.epoch {
+	if !m.now().Before(p.expires) {
 		delete(m.pending, hash)
 		return nil, ErrInvalidToken
 	}
 	return p, nil
+}
+
+// epochHolds reports whether p's account is still at the epoch p was minted
+// in.
+func (m *Manager) epochHolds(p *pending) bool {
+	epoch := m.cfg.Epoch(p.username)
+	return epoch != 0 && epoch == p.epoch
+}
+
+// dropPending removes the entry behind hash if it is still p.
+func (m *Manager) dropPending(hash string, p *pending) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.pending[hash] == p {
+		delete(m.pending, hash)
+	}
 }
 
 func (m *Manager) sweepPendingLocked(now time.Time) {
@@ -133,13 +161,27 @@ func (m *Manager) sweepPendingLocked(now time.Time) {
 	}
 }
 
-func (m *Manager) dropOldestPendingLocked() {
-	var oldest string
-	var created time.Time
+// makePendingRoomLocked drops a pending token so one more for account fits:
+// account's oldest when it holds [maxAccountPending], otherwise the oldest of
+// any account when there are [maxPending].
+func (m *Manager) makePendingRoomLocked(account string) {
+	var mine int
+	var oldest, oldestMine string
 	for hash, p := range m.pending {
-		if oldest == "" || p.created.Before(created) {
-			oldest, created = hash, p.created
+		if oldest == "" || p.created.Before(m.pending[oldest].created) {
+			oldest = hash
+		}
+		if p.username == account {
+			mine++
+			if oldestMine == "" || p.created.Before(m.pending[oldestMine].created) {
+				oldestMine = hash
+			}
 		}
 	}
-	delete(m.pending, oldest)
+	switch {
+	case mine >= maxAccountPending:
+		delete(m.pending, oldestMine)
+	case len(m.pending) >= maxPending:
+		delete(m.pending, oldest)
+	}
 }

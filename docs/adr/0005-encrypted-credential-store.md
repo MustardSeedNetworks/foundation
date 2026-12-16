@@ -276,6 +276,32 @@ publishes its own random per-start CLI bearer (`internal/api/cli_token.go`),
 which is not epoch-bound, so recovery does not end it; adopting `IssueLocal`
 would fix that. Trellis has neither need today.
 
+### Amendment 2026-12-16: per-account sessions and TOTP (F-39)
+
+`pkg/session` and `pkg/totp` no longer assume one account, so multi-user seed
+can adopt them; the credential store stays single-account.
+
+- `Config.Epoch` takes the account name and is read for the account a token,
+  refresh token or pending token belongs to, never under the manager's lock
+  (a multi-user product reads a per-user token version from its database).
+  An unknown account reads 0 and fails closed.
+- `RevokeAccount(account)` ends that account's sessions, local credentials,
+  pending second-factor tokens and their CSRF entries; `RevokeAll` stays for
+  recovery.
+- Bounds are per account: 32 browser sessions, 2 local credentials and 8
+  pending tokens each, past which the account's own oldest is dropped, with
+  totals of 4096, 256 and 1024 as the memory bound across accounts. The
+  single global caps above (256 browser, 64 pending) let one account's logins
+  evict every other account's.
+- `totp.Verifier` holds the last-used step per secret (one account's
+  enrolment), checked and set under one lock, with a floor that only rises so
+  a clock stepping back cannot reopen a spent step. Keying on the secret
+  rather than a caller-passed name means two spellings of one username cannot
+  each spend a code, and a new secret starts clean. `Authenticator` verifies
+  through one.
+- Account names passed to `pkg/session` must be the product's canonical
+  stored name: `RevokeAccount` and the bounds match it exactly.
+
 ## Consequences
 
 - Stem's TOTP secret, passkeys, passkey user handle and counters survive restart

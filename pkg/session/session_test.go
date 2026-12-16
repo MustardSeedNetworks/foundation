@@ -45,8 +45,27 @@ type fixture struct {
 	m     *session.Manager
 	csrf  *csrf.Manager
 	clock *clock
-	epoch atomic.Uint64
-	key   []byte
+	// epoch is "admin"'s; every other account's is in epochs, and an account
+	// missing from it does not exist.
+	epoch  atomic.Uint64
+	mu     sync.Mutex
+	epochs map[string]uint64
+	key    []byte
+}
+
+func (f *fixture) epochOf(account string) uint64 {
+	if account == "admin" {
+		return f.epoch.Load()
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.epochs[account]
+}
+
+func (f *fixture) setEpoch(account string, epoch uint64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.epochs[account] = epoch
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -56,9 +75,10 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	f := &fixture{
-		csrf:  csrf.NewManager(),
-		clock: &clock{now: time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)},
-		key:   key,
+		csrf:   csrf.NewManager(),
+		clock:  &clock{now: time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)},
+		epochs: make(map[string]uint64),
+		key:    key,
 	}
 	t.Cleanup(f.csrf.Stop)
 	f.epoch.Store(1)
@@ -67,7 +87,7 @@ func newFixture(t *testing.T) *fixture {
 		Issuer:       issuer,
 		CookiePrefix: prefix,
 		Lifetime:     lifetime,
-		Epoch:        f.epoch.Load,
+		Epoch:        f.epochOf,
 		CSRF:         f.csrf,
 		Now:          f.clock.Now,
 	})
@@ -118,7 +138,7 @@ func TestNew_RejectsBadConfig(t *testing.T) {
 	good := func() session.Config {
 		return session.Config{
 			Key: make([]byte, session.MinKeyBytes), Issuer: issuer, CookiePrefix: prefix,
-			Lifetime: lifetime, Epoch: func() uint64 { return 1 }, CSRF: nil, Now: nil,
+			Lifetime: lifetime, Epoch: func(string) uint64 { return 1 }, CSRF: nil, Now: nil,
 		}
 	}
 	mgr := csrf.NewManager()
@@ -560,8 +580,8 @@ func TestSessionCapDropsTheOldest(t *testing.T) {
 	f := newFixture(t)
 	oldest := f.start(t)
 	f.clock.Advance(time.Second)
-	rest := make([]session.Tokens, 0, session.MaxSessions-1)
-	for range session.MaxSessions - 1 {
+	rest := make([]session.Tokens, 0, session.MaxAccountSessions-1)
+	for range session.MaxAccountSessions - 1 {
 		rest = append(rest, f.start(t))
 		f.clock.Advance(time.Second)
 	}
@@ -595,6 +615,9 @@ func TestExpiredSessionsAreSwept(t *testing.T) {
 func TestConcurrentUseIsRaceFree(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
+	for i := range 16 {
+		f.setEpoch(fmt.Sprintf("admin-%d", i), 1)
+	}
 	var wg sync.WaitGroup
 	for i := range 16 {
 		wg.Go(func() {
@@ -606,7 +629,7 @@ func TestConcurrentUseIsRaceFree(t *testing.T) {
 			for range 5 {
 				_, _ = f.m.Authenticate(tok.Access)
 				if tok, err = f.m.Refresh(tok.Refresh); err != nil {
-					return // RevokeAll ran: the only legitimate reason to fail
+					return // a revocation ran: the only legitimate reason to fail
 				}
 			}
 			rec := httptest.NewRecorder()
@@ -614,6 +637,8 @@ func TestConcurrentUseIsRaceFree(t *testing.T) {
 		})
 	}
 	wg.Go(f.m.RevokeAll)
+	wg.Go(func() { f.m.RevokeAccount("admin-3") })
+	wg.Go(func() { f.setEpoch("admin-5", 2) })
 	wg.Wait()
 }
 
