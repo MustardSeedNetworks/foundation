@@ -40,8 +40,9 @@ product's tooltip can wrap it. The product also owns:
 - the names of the layout modes in `LAYOUT_MODES` and of the tier bands
   (`Tier.label` is a key, not copy).
 
-A product's API types need no mapping layer. They satisfy the input model
-structurally.
+The input model is NIAC's API shape, so NIAC passes its responses straight
+in. A product whose device and link records differ maps them onto
+`TopologyNode` and `TopologyLink` at its own boundary.
 
 ## Shared vocabulary
 
