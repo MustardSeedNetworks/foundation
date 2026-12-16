@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.8.0...auth-ui-v0.8.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **ui:** move vite to 8.4.2 for GHSA-p4f5-76q4-ffq7 ([#463](https://github.com/MustardSeedNetworks/foundation/issues/463)) ([31d9561](https://github.com/MustardSeedNetworks/foundation/commit/31d95615b21be856a7509ca87d85f3792902486a)), closes [#462](https://github.com/MustardSeedNetworks/foundation/issues/462)
+
 ## [0.8.0](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.7.2...auth-ui-v0.8.0) (2026-12-16)
 
 
