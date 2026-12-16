@@ -159,11 +159,22 @@ func TestRecoveryActions(t *testing.T) {
 
 func TestConfig(t *testing.T) {
 	t.Parallel()
-	auto := Service{Name: "Example"}.config()
+	auto := Service{Name: "Example"}.config(mgr.Config{})
 	if auto.StartType != mgr.StartAutomatic || !auto.DelayedAutoStart || auto.ServiceStartName != "LocalSystem" {
 		t.Errorf("automatic config = %+v", auto)
 	}
-	manual := Service{Name: "Example", StartType: StartManual, Account: `NT SERVICE\Example`}.config()
+	current := mgr.Config{
+		ServiceType:      windows.SERVICE_WIN32_OWN_PROCESS,
+		ErrorControl:     mgr.ErrorNormal,
+		Dependencies:     []string{"Tcpip"},
+		ServiceStartName: `NT SERVICE\Example`,
+		DelayedAutoStart: true,
+	}
+	manual := Service{Name: "Example", StartType: StartManual, Account: `NT SERVICE\Example`}.config(current)
+	if manual.ServiceType != current.ServiceType || manual.ErrorControl != current.ErrorControl ||
+		!slices.Equal(manual.Dependencies, current.Dependencies) {
+		t.Errorf("config dropped settings it does not own: %+v", manual)
+	}
 	if manual.StartType != mgr.StartManual || manual.DelayedAutoStart || manual.ServiceStartName != `NT SERVICE\Example` {
 		t.Errorf("manual config = %+v", manual)
 	}

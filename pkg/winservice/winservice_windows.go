@@ -40,10 +40,17 @@ func (s Service) Install() (created bool, err error) {
 	}
 	defer func() { _ = m.Disconnect() }()
 
-	cfg := s.config()
 	svcHandle, err := m.OpenService(s.Name)
 	switch {
 	case err == nil:
+		// UpdateConfig passes every field through, and a zero service type or
+		// error control is an invalid parameter, so start from the current one.
+		current, cfgErr := svcHandle.Config()
+		if cfgErr != nil {
+			_ = svcHandle.Close()
+			return false, fmt.Errorf("winservice: read service %s: %w", s.Name, cfgErr)
+		}
+		cfg := s.config(current)
 		cfg.BinaryPathName = commandLine(exe, s.Args)
 		if err = svcHandle.UpdateConfig(cfg); err != nil {
 			_ = svcHandle.Close()
@@ -51,7 +58,7 @@ func (s Service) Install() (created bool, err error) {
 		}
 	case errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST):
 		created = true
-		if svcHandle, err = m.CreateService(s.Name, exe, cfg, s.Args...); err != nil {
+		if svcHandle, err = m.CreateService(s.Name, exe, s.config(mgr.Config{}), s.Args...); err != nil {
 			return false, fmt.Errorf("winservice: create service %s: %w", s.Name, err)
 		}
 	default:
@@ -171,16 +178,16 @@ func (s Service) executable() (string, error) {
 	return exe, nil
 }
 
-func (s Service) config() mgr.Config {
-	cfg := mgr.Config{
-		DisplayName:      s.DisplayName,
-		Description:      s.Description,
-		StartType:        mgr.StartAutomatic,
-		DelayedAutoStart: true,
-		// UpdateConfig leaves an empty account unchanged, so LocalSystem is
-		// named to move a registration back to it.
-		ServiceStartName: "LocalSystem",
-	}
+// config sets this service's fields on base and keeps the rest.
+func (s Service) config(base mgr.Config) mgr.Config {
+	cfg := base
+	cfg.DisplayName = s.DisplayName
+	cfg.Description = s.Description
+	cfg.StartType = mgr.StartAutomatic
+	cfg.DelayedAutoStart = true
+	// UpdateConfig leaves an empty account unchanged, so LocalSystem is named
+	// to move a registration back to it.
+	cfg.ServiceStartName = "LocalSystem"
 	if s.StartType == StartManual {
 		cfg.StartType = mgr.StartManual
 		cfg.DelayedAutoStart = false
