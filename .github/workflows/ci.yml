@@ -324,7 +324,7 @@ jobs:
     name: Semgrep SAST
     needs: [changes]
     if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.ci_infra == 'true'
-    uses: MustardSeedNetworks/.github/.github/workflows/semgrep.yml@8f012be52b47d0be45104b0ed8d3eb72f20840f5 # .github#174, untagged
+    uses: MustardSeedNetworks/.github/.github/workflows/semgrep.yml@93f1ca1db99dbb42a2f9eca04894db801b4fc55f # v1.16.1
     permissions:
       contents: read
       security-events: write
@@ -337,7 +337,7 @@ jobs:
     name: License Compliance
     needs: [changes]
     if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.ci_infra == 'true'
-    uses: MustardSeedNetworks/.github/.github/workflows/license-check.yml@3587ce6ed01832f24bee273944b9196316e10c5f # .github#102, untagged
+    uses: MustardSeedNetworks/.github/.github/workflows/license-check.yml@93f1ca1db99dbb42a2f9eca04894db801b4fc55f # v1.16.1
     permissions:
       contents: read
 
@@ -346,7 +346,7 @@ jobs:
   dependency-review:
     name: Dependency Review
     if: github.event_name == 'pull_request'
-    uses: MustardSeedNetworks/.github/.github/workflows/dependency-review.yml@76eb579ee0cbdef0a2aef9d9df1ae9ca38cad6bd # v1.14.0
+    uses: MustardSeedNetworks/.github/.github/workflows/dependency-review.yml@93f1ca1db99dbb42a2f9eca04894db801b4fc55f # v1.16.1
     permissions:
       contents: read
       # Only to post the findings comment when it fails.
@@ -359,7 +359,7 @@ jobs:
   # severity, several of which encode deliberate decisions.
   codeql-alert-gate:
     name: CodeQL Alert Gate
-    uses: MustardSeedNetworks/.github/.github/workflows/codeql-alert-gate.yml@76eb579ee0cbdef0a2aef9d9df1ae9ca38cad6bd # v1.14.0
+    uses: MustardSeedNetworks/.github/.github/workflows/codeql-alert-gate.yml@93f1ca1db99dbb42a2f9eca04894db801b4fc55f # v1.16.1
     permissions:
       security-events: read
 
@@ -391,12 +391,9 @@ jobs:
           pipx install zizmor==1.30.1
           zizmor --min-severity high --color always .github/workflows/
 
-  # Pinned past v1.14.0 to .github#159 (untagged): the shared-theme check
-  # there applies only to a ui/src that ships CSS. ui/ here is a style-less
-  # TypeScript library, so v1.14.0 demanded a theme file it does not render.
   ci-conformance:
     name: CI Conformance
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-conformance.yml@e51297ec59a5bef67683452940e8f02724b2e366 # .github#159, untagged
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-conformance.yml@93f1ca1db99dbb42a2f9eca04894db801b4fc55f # v1.16.1
     permissions:
       contents: read
       id-token: write
