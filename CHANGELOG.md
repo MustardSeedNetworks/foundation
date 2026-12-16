@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.52.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.51.5...v0.52.0) (2026-12-16)
+
+
+### Features
+
+* **oidc:** re-authenticate a signed-in user with prompt=login and max_age ([#439](https://github.com/MustardSeedNetworks/foundation/issues/439)) ([c38a4fa](https://github.com/MustardSeedNetworks/foundation/commit/c38a4facfd41b6c96825f8fcd699f744865058de))
+* **update:** one in-place update mechanism for every product ([#412](https://github.com/MustardSeedNetworks/foundation/issues/412)) ([765d532](https://github.com/MustardSeedNetworks/foundation/commit/765d53226a488ba676e1388109ad694730a6558e))
+
+
+### Bug Fixes
+
+* **update:** automatic install needs checking, and two unattended-run fixes ([#441](https://github.com/MustardSeedNetworks/foundation/issues/441)) ([99181f1](https://github.com/MustardSeedNetworks/foundation/commit/99181f16fa9b56bd035c36eafa53b6fef45daa4a))
+
+
+### Continuous Integration
+
+* **release:** release at most once a day and skip CodeQL on release PRs ([#437](https://github.com/MustardSeedNetworks/foundation/issues/437)) ([8ee0c3d](https://github.com/MustardSeedNetworks/foundation/commit/8ee0c3dc115b8edf81a07a49e062a95e7455298a))
+
 ## [0.51.5](https://github.com/MustardSeedNetworks/foundation/compare/v0.51.4...v0.51.5) (2026-12-15)
 
 
