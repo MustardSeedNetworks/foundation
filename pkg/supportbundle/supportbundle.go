@@ -100,8 +100,10 @@ func reservedDevice(device string) bool {
 	case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$":
 		return true
 	}
-	if len(device) == 4 && (strings.HasPrefix(device, "COM") || strings.HasPrefix(device, "LPT")) {
-		return device[3] >= '0' && device[3] <= '9'
+	port, ok := strings.CutPrefix(device, "COM")
+	if !ok {
+		port, ok = strings.CutPrefix(device, "LPT")
 	}
-	return false
+	// Windows also reserves the superscript digits ¹ ² ³ as port numbers.
+	return ok && (len(port) == 1 && port[0] >= '0' && port[0] <= '9' || port == "¹" || port == "²" || port == "³")
 }

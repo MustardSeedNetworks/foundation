@@ -29,6 +29,37 @@ func (l Limits) check() error {
 	return nil
 }
 
+// entryOverhead is the decompressed room allowed per entry beyond its data:
+// the 512-byte header and up to 511 bytes of padding, plus PAX or long-name
+// records far larger than any name [checkName] admits produces.
+const entryOverhead = 64 << 10
+
+// trailerAllowance covers the end-of-archive blocks and the record padding
+// other tar writers add after them.
+const trailerAllowance = 1 << 20
+
+func (l Limits) expandedBytes() int64 {
+	return l.TotalBytes + int64(l.Entries+1)*entryOverhead + trailerAllowance
+}
+
+// cappedReader refuses to yield more than left bytes.
+type cappedReader struct {
+	r    io.Reader
+	left int64
+}
+
+func (c *cappedReader) Read(p []byte) (int, error) {
+	if c.left <= 0 {
+		return 0, fmt.Errorf("%w: expands past its limits", ErrArchive)
+	}
+	if int64(len(p)) > c.left {
+		p = p[:c.left]
+	}
+	n, err := c.r.Read(p)
+	c.left -= int64(n)
+	return n, err
+}
+
 // Entry is one archive member as [Read] hands it to the product.
 type Entry struct {
 	// Name is the member's checked, slash-separated name.
@@ -58,12 +89,21 @@ func Read(r io.Reader, lim Limits, fn func(Entry) error) error {
 	}
 	defer func() { _ = gz.Close() }()
 
+	// The caps below count member bytes; this one counts every decompressed
+	// byte, so metadata records tar consumes inside Next (PAX, GNU long
+	// names) and trailing padding cannot expand without bound either.
+	expanded := &cappedReader{r: gz, left: lim.expandedBytes()}
 	names := newNameSet()
 	var total int64
-	tr := tar.NewReader(gz)
+	tr := tar.NewReader(expanded)
 	for count := 0; ; count++ {
 		header, nextErr := tr.Next()
 		if errors.Is(nextErr, io.EOF) {
+			// Reading gzip to its end is what checks its CRC and length, so
+			// a corrupted or cut-off archive is refused rather than restored.
+			if _, err := io.Copy(io.Discard, expanded); err != nil {
+				return fmt.Errorf("%w: %w", ErrArchive, err)
+			}
 			return nil
 		}
 		if nextErr != nil {
