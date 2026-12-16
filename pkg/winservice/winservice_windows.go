@@ -112,7 +112,7 @@ func (s Service) Status() (State, error) {
 // Uninstall stops the service and removes its registration and event log
 // source. Data the service wrote is left in place.
 func (s Service) Uninstall() error {
-	return s.withService(func(h *mgr.Service) error {
+	err := s.withService(func(h *mgr.Service) error {
 		if err := stopAndWait(h); err != nil {
 			return err
 		}
@@ -122,6 +122,29 @@ func (s Service) Uninstall() error {
 		_ = eventlog.Remove(s.Name)
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	// Delete only marks the service; the SCM removes it once every handle
+	// is closed, withService's included. Until then a Status still finds it
+	// and an Install fails with ERROR_SERVICE_MARKED_FOR_DELETE.
+	return s.waitGone(StateTimeout)
+}
+
+func (s Service) waitGone(timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		_, err := s.Status()
+		switch {
+		case errors.Is(err, ErrNotInstalled):
+			return nil
+		case err != nil && !errors.Is(err, windows.ERROR_SERVICE_MARKED_FOR_DELETE):
+			return err
+		case time.Now().After(deadline):
+			return fmt.Errorf("winservice: %s still registered %s after removal; another program holds it open", s.Name, timeout)
+		}
+		time.Sleep(pollInterval)
+	}
 }
 
 // Run hands the process to the SCM and returns when the service stops. The

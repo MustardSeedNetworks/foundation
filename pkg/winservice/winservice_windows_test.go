@@ -344,4 +344,12 @@ func TestServiceLifecycle(t *testing.T) {
 	if _, err = s.Status(); !errors.Is(err, ErrNotInstalled) {
 		t.Fatalf("Status() after Uninstall = %v, want ErrNotInstalled", err)
 	}
+	// A registration that is only marked for deletion refuses a new one, so
+	// an install straight after an uninstall proves the removal finished.
+	if created, err := s.Install(); err != nil || !created {
+		t.Fatalf("Install() after Uninstall = %v, %v; want a fresh registration", created, err)
+	}
+	if err = s.Uninstall(); err != nil {
+		t.Fatalf("second Uninstall() = %v", err)
+	}
 }
