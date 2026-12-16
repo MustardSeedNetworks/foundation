@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: BUSL-1.1
+
+package truststore
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"runtime"
+	"strings"
+	"time"
+)
+
+// ErrUsage marks a command line install-ca cannot run: an unknown flag, a
+// stray argument, or two actions at once. A product exits 2 on it.
+var ErrUsage = errors.New("bad command line")
+
+// CLI is the install-ca subcommand every product ships. The product supplies
+// its policy (name, help text, where its certificate is); CLI owns the flags,
+// the choice of action and what is written.
+type CLI struct {
+	// Program is the product's executable name ("seed", "trellisd"). It names
+	// the command in usage errors, and in the printed administrator command
+	// when the running executable's path cannot be found.
+	Program string
+
+	// Usage is the help text, printed before the flag list.
+	Usage string
+
+	// Options is the product's install-ca policy. certFile is --cert, empty
+	// for the product's own certificate.
+	Options func(certFile string) (CAOptions, error)
+
+	// AdminCommand makes an unprivileged macOS or Linux run without --cert
+	// print the sudo command, with the certificate's path, instead of
+	// changing the trust store. It is for a product whose certificate is in
+	// the operator's own data directory, which a sudo run resolves against
+	// root's home. Windows elevates within the operator's profile, so it
+	// acts directly.
+	AdminCommand bool
+}
+
+// Flags is the parsed install-ca command line.
+type Flags struct {
+	Cert             string
+	Uninstall        bool
+	PrintFingerprint bool
+}
+
+// Register binds --cert, --uninstall and --print-fingerprint on fs. A product
+// with install-ca flags of its own registers them on the same set, parses it
+// itself and calls [CLI.Exec].
+func (f *Flags) Register(fs *flag.FlagSet) {
+	fs.StringVar(&f.Cert, "cert", "",
+		"the PEM certificate to use (default: the one the product's service generated)")
+	fs.BoolVar(&f.Uninstall, "uninstall", false, "remove the certificate from the trust store")
+	fs.BoolVar(&f.PrintFingerprint, "print-fingerprint", false,
+		"print the certificate's SHA-256 fingerprint and change nothing")
+}
+
+// Run parses args and runs install-ca, writing what it did to w. -h or --help
+// writes Usage and the flags to w and returns nil.
+//
+// A returned error is complete: the caller prints it to stderr and exits
+// non-zero, 2 when it wraps [ErrUsage].
+func (c CLI) Run(ctx context.Context, w io.Writer, args []string) error {
+	fs := flag.NewFlagSet(c.Program+" install-ca", flag.ContinueOnError)
+	// flag would print its own error and the usage to stderr; the error is
+	// returned instead, and the usage is printed only when asked for.
+	fs.SetOutput(io.Discard)
+	var f Flags
+	f.Register(fs)
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			write(w, "%s", c.Usage)
+			fs.SetOutput(w)
+			fs.PrintDefaults()
+			return nil
+		}
+		return c.usageError(err.Error())
+	}
+	if fs.NArg() > 0 {
+		return c.usageError(fmt.Sprintf("unexpected argument %q", fs.Arg(0)))
+	}
+	return c.Exec(ctx, w, f)
+}
+
+// Exec runs the action f names, writing what it did to w: print the
+// fingerprint, print the administrator command (see [CLI.AdminCommand]),
+// uninstall, or install.
+func (c CLI) Exec(ctx context.Context, w io.Writer, f Flags) error {
+	return c.exec(ctx, w, f, hostEnv())
+}
+
+// env is what Exec reads from the process and the host. Tests replace it: the
+// real backend modifies the machine's trust store.
+type env struct {
+	backend    backend
+	now        func() time.Time
+	goos       string
+	euid       int
+	executable func() (string, error)
+}
+
+func hostEnv() env {
+	return env{backend: hostBackend, now: time.Now, goos: runtime.GOOS, euid: os.Geteuid(), executable: os.Executable}
+}
+
+func (c CLI) exec(ctx context.Context, w io.Writer, f Flags, e env) error {
+	if f.Uninstall && f.PrintFingerprint {
+		return c.usageError("give at most one of --uninstall and --print-fingerprint")
+	}
+	opts, err := c.Options(f.Cert)
+	if err != nil {
+		return err
+	}
+	switch {
+	case f.PrintFingerprint:
+		return PrintFingerprint(w, opts)
+	case c.AdminCommand && e.goos != "windows" && e.euid != 0 && f.Cert == "":
+		return c.printAdminCommand(w, opts, f.Uninstall, e.executable)
+	case f.Uninstall:
+		return uninstallCA(ctx, w, opts, e.backend)
+	default:
+		return installCA(ctx, w, opts, e.backend, e.now)
+	}
+}
+
+// printAdminCommand finds the certificate as the operator and prints the one
+// command an administrator runs to trust (or untrust) exactly that file.
+// Loading it the way install-ca will means a missing or damaged certificate is
+// reported now, in install-ca's own words, before the operator reaches for
+// sudo.
+func (c CLI) printAdminCommand(w io.Writer, opts CAOptions, uninstall bool, executable func() (string, error)) error {
+	loc, _, err := load(opts)
+	if err != nil {
+		return err
+	}
+	exe, err := executable()
+	if err != nil {
+		exe = c.Program
+	}
+	action := ""
+	if uninstall {
+		action = " --uninstall"
+	}
+	write(w, "Changing the trust store needs an administrator. Run:\n  sudo %s install-ca%s --cert %s\n",
+		shellQuote(exe), action, shellQuote(loc.CertPath))
+	return nil
+}
+
+func (c CLI) usageError(msg string) error {
+	return fmt.Errorf("%w: %s (see `%s install-ca -h`)", ErrUsage, msg, c.Program)
+}
+
+// shellQuote single-quotes p for a POSIX shell when it holds anything but the
+// characters a path normally needs ("Application Support" has a space).
+func shellQuote(p string) string {
+	plain := func(r rune) bool {
+		return r == '/' || r == '.' || r == '-' || r == '_' ||
+			(r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9')
+	}
+	if strings.IndexFunc(p, func(r rune) bool { return !plain(r) }) < 0 {
+		return p
+	}
+	return "'" + strings.ReplaceAll(p, "'", `'\''`) + "'"
+}
