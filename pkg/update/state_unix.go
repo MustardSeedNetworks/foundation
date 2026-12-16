@@ -23,6 +23,20 @@ func ShareWithDataDir(path, dataDir string) error {
 	return os.Lchown(path, int(st.Uid), int(st.Gid))
 }
 
+// shareInDataDir gives name in the opened data directory the directory's
+// owner.
+func shareInDataDir(root *os.Root, name string) error {
+	info, err := root.Stat(".")
+	if err != nil {
+		return err
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return nil
+	}
+	return root.Lchown(name, int(st.Uid), int(st.Gid))
+}
+
 // copyOwner gives the copy the original's owner: the update runs as root,
 // and a restored state directory the daemon's account cannot write would
 // stop it starting.

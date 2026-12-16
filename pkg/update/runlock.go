@@ -5,8 +5,8 @@ package update
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
-	"path/filepath"
 	"sync"
 )
 
@@ -27,7 +27,7 @@ var ErrRunLockHeld = errors.New("the run lock is held by another process")
 // until its executor has actually stopped, which can be after the next run
 // has started.
 type RunGuard struct {
-	path string
+	dir string
 
 	mu      sync.Mutex
 	file    *os.File
@@ -37,7 +37,7 @@ type RunGuard struct {
 // NewRunGuard returns a guard for the run lock in dir. It touches nothing
 // until the first Acquire.
 func NewRunGuard(dir string) *RunGuard {
-	return &RunGuard{path: filepath.Join(dir, RunLockName)}
+	return &RunGuard{dir: dir}
 }
 
 // Acquire adds a holder, taking the lock if this is the first. It never
@@ -47,14 +47,14 @@ func (g *RunGuard) Acquire() (func(), error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.holders == 0 {
-		file, openErr := os.OpenFile(g.path, os.O_RDWR|os.O_CREATE, 0o600)
+		file, openErr := openRunLock(g.dir)
 		if openErr != nil {
 			return nil, fmt.Errorf("open run lock: %w", openErr)
 		}
 		locked, lockErr := tryLock(file)
 		if lockErr != nil {
 			_ = file.Close()
-			return nil, fmt.Errorf("lock %s: %w", g.path, lockErr)
+			return nil, fmt.Errorf("lock %s: %w", file.Name(), lockErr)
 		}
 		if !locked {
 			_ = file.Close()
@@ -76,4 +76,30 @@ func (g *RunGuard) release() {
 	_ = unlock(g.file)
 	_ = g.file.Close()
 	g.file = nil
+}
+
+// openRunLock opens the run lock in dir, creating it if needed. Whichever
+// side creates it, the daemon or the verb running as root, the file is given
+// the data directory's owner, so the daemon can always open it. Only a file
+// this call just created is chowned: one already there could be a hard link
+// the service account planted.
+func openRunLock(dir string) (*os.File, error) {
+	root, err := OpenDataDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	file, err := root.OpenFile(RunLockName, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		return root.OpenFile(RunLockName, os.O_RDWR, 0)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if Privileged() {
+		if err = shareInDataDir(root, RunLockName); err != nil {
+			return nil, errors.Join(err, file.Close())
+		}
+	}
+	return file, nil
 }

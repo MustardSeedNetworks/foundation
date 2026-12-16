@@ -25,7 +25,7 @@ import (
 // CopyState copies the data directory src to dst, which must not exist,
 // keeping modes, ownership and symlinks.
 func CopyState(src, dst string) error {
-	srcRoot, err := os.OpenRoot(src)
+	srcRoot, err := OpenDataDir(src)
 	if err != nil {
 		return err
 	}

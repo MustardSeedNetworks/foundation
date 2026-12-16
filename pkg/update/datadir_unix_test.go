@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: BUSL-1.1
+
+//go:build unix
+
+package update_test
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/update"
+)
+
+// The service account owns the data directory's parent, so it can replace
+// the directory with a link. Every entry point refuses a linked data
+// directory rather than following it.
+func TestALinkedDataDirectoryIsRefused(t *testing.T) {
+	real := t.TempDir()
+	link := filepath.Join(t.TempDir(), "data")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := update.SaveRequest(real, update.Request{RequestedAt: time.Now(), By: "admin"}); err != nil {
+		t.Fatal(err)
+	}
+	for name, call := range map[string]func() error{
+		"OpenDataDir": func() error {
+			root, err := update.OpenDataDir(link)
+			if err != nil {
+				return err
+			}
+			return errors.Join(errors.New("opened"), root.Close())
+		},
+		"Due":          func() error { _, _, _, err := update.Due(link); return err },
+		"TakeRequest":  func() error { _, _, err := update.TakeRequest(link); return err },
+		"SaveSettings": func() error { return update.SaveSettings(link, update.Settings{Check: true}) },
+		"RunGuard":     func() error { _, err := update.NewRunGuard(link).Acquire(); return err },
+		"CopyState":    func() error { return update.CopyState(link, filepath.Join(t.TempDir(), "copy")) },
+	} {
+		if err := call(); err == nil {
+			t.Errorf("%s followed a linked data directory", name)
+		}
+	}
+	if _, pending, err := update.PendingRequest(real); err != nil || !pending {
+		t.Fatalf("the request behind the link: pending %v, %v; want it untouched", pending, err)
+	}
+}
+
+// A run lock the service account replaced with a link out of the data
+// directory is not opened.
+func TestRunGuardRefusesALinkOutOfTheDataDirectory(t *testing.T) {
+	dir := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "victim")
+	if err := os.WriteFile(outside, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, update.RunLockName)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := update.NewRunGuard(dir).Acquire(); err == nil || errors.Is(err, update.ErrRunLockHeld) {
+		t.Fatalf("Acquire through a link out of the data directory = %v; want it refused", err)
+	}
+}

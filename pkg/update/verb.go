@@ -4,6 +4,7 @@ package update
 
 import (
 	"errors"
+	"io/fs"
 	"time"
 )
 
@@ -21,29 +22,37 @@ const (
 )
 
 // Due decides, from the data directory alone, whether a scheduled run of the
-// verb installs. It takes a waiting install request, so a request causes at
-// most one attempt. A request is honoured only while the operator still lets
-// the product call out: one left behind after checking was turned off is
-// dropped, and dropped reports that.
+// verb installs. A request that is due is left in place: Updater.Run takes it
+// once it holds the run lock, so a request made during a run survives the
+// run and installs on the next trigger after it. A request is honoured only
+// while the operator still lets the product call out: one left behind after
+// checking was turned off is dropped, and dropped reports that. A settings
+// file the verb cannot read drops the request too, so a trigger that fires
+// while the file exists cannot run the verb in a loop.
 func Due(dataDir string) (trigger Trigger, settings Settings, dropped bool, err error) {
-	// The request is taken first, so a settings file the verb cannot read
-	// still consumes it: otherwise a trigger that fires while the file exists
-	// would run the verb in a loop.
-	_, requested, err := TakeRequest(dataDir)
+	root, err := OpenDataDir(dataDir)
 	if err != nil {
 		return TriggerNone, Settings{}, false, err
 	}
+	defer root.Close()
+	_, err = root.Lstat(RequestName)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return TriggerNone, Settings{}, false, err
+	}
+	requested := err == nil
 	settings, err = LoadSettings(dataDir)
 	if err != nil {
-		return TriggerNone, Settings{}, requested, err
+		return TriggerNone, Settings{}, requested, errors.Join(err, removeRequest(root))
 	}
 	switch {
-	case requested && settings.CallsOut():
+	case requested && !settings.CallsOut():
+		return TriggerNone, settings, true, removeRequest(root)
+	case requested:
 		return TriggerRequest, settings, false, nil
 	case settings.Automatic:
-		return TriggerAutomatic, settings, requested, nil
+		return TriggerAutomatic, settings, false, nil
 	default:
-		return TriggerNone, settings, requested, nil
+		return TriggerNone, settings, false, nil
 	}
 }
 

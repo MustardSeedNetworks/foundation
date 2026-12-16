@@ -352,3 +352,32 @@ func TestUpdateIgnoresCancellationOnceStarted(t *testing.T) {
 		t.Fatalf("Run = %q, %v; want the update to finish", got, err)
 	}
 }
+
+// Updater.Run takes the install request only once it holds the run lock: a
+// request made during a run waits for it instead of being lost, and any
+// attempt that got the lock answers the request, whatever its outcome.
+func TestUpdateTakesTheRequestUnderTheRunLock(t *testing.T) {
+	f := newFixture(t, "0.28.0", "v0.28.0")
+	if err := update.SaveRequest(f.dataDir, update.Request{RequestedAt: time.Now(), By: "admin"}); err != nil {
+		t.Fatal(err)
+	}
+
+	release, err := update.NewRunGuard(f.dataDir).Acquire()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.updater.Run(t.Context()); !errors.Is(err, update.ErrRunActive) {
+		t.Fatalf("Run during a run = %v; want ErrRunActive", err)
+	}
+	if _, pending, pendErr := update.PendingRequest(f.dataDir); pendErr != nil || !pending {
+		t.Fatalf("request after a refused run: pending %v, %v; want it kept", pending, pendErr)
+	}
+	release()
+
+	if _, err = f.updater.Run(t.Context()); !errors.Is(err, update.ErrNotNewer) {
+		t.Fatalf("Run after the run = %v; want ErrNotNewer", err)
+	}
+	if _, pending, pendErr := update.PendingRequest(f.dataDir); pendErr != nil || pending {
+		t.Fatalf("request after an attempt: pending %v, %v; want it taken", pending, pendErr)
+	}
+}
