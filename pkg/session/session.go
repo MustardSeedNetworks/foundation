@@ -407,7 +407,11 @@ func (m *Manager) Revoke(sessionID string) {
 
 // RevokeAccount ends every session, local credential and pending
 // second-factor step of one account, for its password change, a change to its
-// role, or its removal. Other accounts are untouched.
+// role, or its removal. Other accounts are untouched. account is matched
+// exactly, so products pass their canonical stored name everywhere. A
+// second-factor step already past its claim can still open a session after
+// this returns; moving the account's epoch is what guarantees nothing older
+// survives, and this ends the rest at once.
 func (m *Manager) RevokeAccount(account string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

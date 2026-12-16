@@ -13,10 +13,6 @@ import (
 // enrolmentTTL bounds how long a staged secret waits for its first code.
 const enrolmentTTL = 10 * time.Minute
 
-// soleAccount is the Verifier key of the one account. It is fixed rather than
-// the username, so renaming the account does not forget a spent step.
-const soleAccount = ""
-
 // Store is the part of *credstore.Store this package needs.
 type Store interface {
 	Account() (credstore.Account, error)
@@ -95,7 +91,7 @@ func (a *Authenticator) ConfirmEnrolment(code string) error {
 		a.staged = ""
 		return ErrNoEnrolment
 	}
-	if err := a.codes.Verify(soleAccount, a.staged, code); err != nil {
+	if err := a.codes.Verify(a.staged, code); err != nil {
 		return err
 	}
 	staged := a.staged
@@ -123,7 +119,7 @@ func (a *Authenticator) Verify(code string) error {
 	if acct.TOTPSecret == "" {
 		return ErrNotEnrolled
 	}
-	return a.codes.Verify(soleAccount, acct.TOTPSecret, code)
+	return a.codes.Verify(acct.TOTPSecret, code)
 }
 
 // Disable removes the stored secret. The product must have re-proved the

@@ -293,9 +293,14 @@ can adopt them; the credential store stays single-account.
   totals of 4096, 256 and 1024 as the memory bound across accounts. The
   single global caps above (256 browser, 64 pending) let one account's logins
   evict every other account's.
-- `totp.Verifier` holds the last-used step per account and secret, checked
-  and set under one lock. `Authenticator` verifies through one, so a new
-  secret starts clean without a reset on `Disable`.
+- `totp.Verifier` holds the last-used step per secret (one account's
+  enrolment), checked and set under one lock, with a floor that only rises so
+  a clock stepping back cannot reopen a spent step. Keying on the secret
+  rather than a caller-passed name means two spellings of one username cannot
+  each spend a code, and a new secret starts clean. `Authenticator` verifies
+  through one.
+- Account names passed to `pkg/session` must be the product's canonical
+  stored name: `RevokeAccount` and the bounds match it exactly.
 
 ## Consequences
 

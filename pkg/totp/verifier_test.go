@@ -35,14 +35,13 @@ func newSecret(t *testing.T) string {
 	return s
 }
 
-// try is one Verify call: account presents the code its secret shows at step,
-// and the verifier's clock reads now.
+// try is one Verify call: the code secret shows at step, presented while the
+// verifier's clock reads now.
 type try struct {
-	account string
-	secret  int // index into the test's secrets
-	step    uint64
-	now     uint64
-	ok      bool
+	secret int // index into the test's secrets, one per account
+	step   uint64
+	now    uint64
+	ok     bool
 }
 
 func TestVerifier(t *testing.T) {
@@ -53,49 +52,45 @@ func TestVerifier(t *testing.T) {
 		tries []try
 	}{
 		{"a code is good once", []try{
-			{"alice", 0, s, s, true},
-			{"alice", 0, s, s, false},
+			{0, s, s, true},
+			{0, s, s, false},
 		}},
 		{"an earlier step is refused after a later one", []try{
-			{"alice", 0, s + 1, s, true},
-			{"alice", 0, s, s, false},
-			{"alice", 0, s - 1, s, false},
+			{0, s + 1, s, true},
+			{0, s, s, false},
+			{0, s - 1, s, false},
 		}},
 		{"a later step is accepted after an earlier one", []try{
-			{"alice", 0, s - 1, s, true},
-			{"alice", 0, s, s, true},
-			{"alice", 0, s + 1, s, true},
+			{0, s - 1, s, true},
+			{0, s, s, true},
+			{0, s + 1, s, true},
 		}},
 		{"the window is one step either side", []try{
-			{"alice", 0, s - 2, s, false},
-			{"alice", 0, s + 2, s, false},
-			{"alice", 0, s - 1, s, true},
-			{"bob", 1, s + 1, s, true},
+			{0, s - 2, s, false},
+			{0, s + 2, s, false},
+			{0, s - 1, s, true},
+			{1, s + 1, s, true},
 		}},
-		{"one account's spent step leaves another's alone", []try{
-			{"alice", 0, s, s, true},
-			{"bob", 1, s, s, true},
-			{"bob", 1, s, s, false},
-			{"alice", 0, s, s, false},
+		{"one account's spent step leaves another's alone (and a new secret starts clean)", []try{
+			{0, s, s, true},
+			{1, s, s, true},
+			{1, s, s, false},
+			{0, s, s, false},
 		}},
 		{"another account cannot spend alice's code", []try{
-			{"bob", 1, s, s, true},
-			{"alice", 0, s, s, true},
+			{1, s, s, true},
+			{0, s, s, true},
 		}},
-		{"two accounts with one secret are still apart", []try{
-			{"alice", 0, s, s, true},
-			{"bob", 0, s, s, true},
-			{"bob", 0, s, s, false},
-		}},
-		{"a new secret starts with nothing spent", []try{
-			{"alice", 0, s, s, true},
-			{"alice", 1, s, s, true},
-			{"alice", 1, s, s, false},
+		{"a clock stepping back does not reopen a spent step", []try{
+			{0, s, s, true},
+			{1, s + 3, s + 3, true}, // the window leaves step s behind
+			{0, s, s, false},
+			{0, s - 1, s, false},
 		}},
 		{"the step stays spent as the clock moves through the window", []try{
-			{"alice", 0, s + 1, s, true},
-			{"alice", 0, s + 1, s + 1, false},
-			{"alice", 0, s + 1, s + 2, false},
+			{0, s + 1, s, true},
+			{0, s + 1, s + 1, false},
+			{0, s + 1, s + 2, false},
 		}},
 	}
 	for _, tt := range tests {
@@ -106,7 +101,7 @@ func TestVerifier(t *testing.T) {
 			v := NewVerifier(func() time.Time { return at(now.Load()) })
 			for i, tr := range tt.tries {
 				now.Store(tr.now)
-				err := v.Verify(tr.account, secrets[tr.secret], codeAt(t, secrets[tr.secret], tr.step))
+				err := v.Verify(secrets[tr.secret], codeAt(t, secrets[tr.secret], tr.step))
 				if (err == nil) != tr.ok || (err != nil && !errors.Is(err, ErrInvalidCode)) {
 					t.Fatalf("try %d (%+v): %v", i, tr, err)
 				}
@@ -119,7 +114,7 @@ func TestVerifier_RefusesTheWrongSecretsCode(t *testing.T) {
 	t.Parallel()
 	alice, bob := newSecret(t), newSecret(t)
 	v := NewVerifier(func() time.Time { return at(verifierStep) })
-	if err := v.Verify("alice", alice, codeAt(t, bob, verifierStep)); !errors.Is(err, ErrInvalidCode) {
+	if err := v.Verify(alice, codeAt(t, bob, verifierStep)); !errors.Is(err, ErrInvalidCode) {
 		t.Fatalf("bob's code passed for alice: %v", err)
 	}
 	if len(v.last) != 0 {
@@ -132,7 +127,7 @@ func TestVerifier_RefusesMalformedCodes(t *testing.T) {
 	secret := newSecret(t)
 	v := NewVerifier(func() time.Time { return at(verifierStep) })
 	for _, code := range []string{"", "12345", "1234567", "abcdef"} {
-		if err := v.Verify("alice", secret, code); !errors.Is(err, ErrInvalidCode) {
+		if err := v.Verify(secret, code); !errors.Is(err, ErrInvalidCode) {
 			t.Errorf("code %q: %v", code, err)
 		}
 	}
@@ -146,7 +141,7 @@ func TestVerifier_ForgetsStepsTheWindowHasPassed(t *testing.T) {
 	var now atomic.Uint64
 	now.Store(verifierStep)
 	v := NewVerifier(func() time.Time { return at(now.Load()) })
-	if err := v.Verify("alice", secret, codeAt(t, secret, verifierStep)); err != nil {
+	if err := v.Verify(secret, codeAt(t, secret, verifierStep)); err != nil {
 		t.Fatal(err)
 	}
 	for _, tt := range []struct {
@@ -157,7 +152,7 @@ func TestVerifier_ForgetsStepsTheWindowHasPassed(t *testing.T) {
 		{verifierStep + skew + 1, 1}, // it cannot any more
 	} {
 		now.Store(tt.now)
-		if err := v.Verify("bob", other, codeAt(t, other, tt.now)); err != nil {
+		if err := v.Verify(other, codeAt(t, other, tt.now)); err != nil {
 			t.Fatal(err)
 		}
 		if got := len(v.last); got != tt.want {
@@ -184,7 +179,7 @@ func TestVerifier_ConcurrentReplayHasOneWinnerPerAccount(t *testing.T) {
 		for _, a := range accounts {
 			code := codeAt(t, secrets[a], verifierStep)
 			wg.Go(func() {
-				if v.Verify(a, secrets[a], code) == nil {
+				if v.Verify(secrets[a], code) == nil {
 					mu.Lock()
 					wins[a]++
 					mu.Unlock()

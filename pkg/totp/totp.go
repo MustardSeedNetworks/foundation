@@ -7,7 +7,7 @@
 //
 // Parameters are the ones every authenticator app supports: HMAC-SHA1, six
 // digits, a 30 second step, and one step of clock drift accepted either way.
-// A code is good once: the last accepted step is remembered per account and a
+// A code is good once: the last accepted step is remembered per secret and a
 // code from that step or an earlier one is refused, so a code seen over a
 // shoulder or in a proxy log cannot be replayed inside its validity window
 // (RFC 6238 §5.2).
