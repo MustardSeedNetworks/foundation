@@ -1,0 +1,67 @@
+{
+  "name": "@mustardseednetworks/topology-map",
+  "version": "0.0.0",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MustardSeedNetworks/foundation.git",
+    "directory": "ui/topology-map"
+  },
+  "description": "Shared network topology map core for Mustard Seed Networks products",
+  "license": "BUSL-1.1",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "NOTICE.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js"
+    }
+  },
+  "engines": {
+    "node": "26.15.0",
+    "npm": "12.2.3"
+  },
+  "packageManager": "npm@12.2.3",
+  "scripts": {
+    "prebuild": "node scripts/clean-build.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check . --error-on-warnings",
+    "fmt-check": "biome format .",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage --coverage.include=\"src/**\" --coverage.thresholds.lines=95 --coverage.thresholds.functions=95 --coverage.thresholds.statements=95 --coverage.thresholds.branches=85",
+    "test:package": "node scripts/test-package.ts",
+    "prepack": "npm run build && node scripts/prepare-package.ts"
+  },
+  "dependencies": {
+    "dagre": "0.8.5"
+  },
+  "peerDependencies": {
+    "@xyflow/react": "^13.0.3",
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/dom": "10.4.2",
+    "@types/dagre": "0.7.54",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitest/coverage-v8": "5.1.2",
+    "@xyflow/react": "13.0.3",
+    "jsdom": "31.0.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}
