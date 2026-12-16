@@ -81,7 +81,7 @@ func Decode(data []byte) (*Frame, error) {
 		}
 		b = b[:len(b)-fcsLen]
 	}
-	f, ok := parseFrame(b)
+	f, ok := parseFrame(b, rt.radio.FreqMHz)
 	if !ok {
 		return nil, ErrMalformed
 	}
@@ -89,8 +89,9 @@ func Decode(data []byte) (*Frame, error) {
 	return f, nil
 }
 
-// parseFrame decodes an 802.11 MAC frame without radiotap or FCS.
-func parseFrame(b []byte) (*Frame, bool) {
+// parseFrame decodes an 802.11 MAC frame without radiotap or FCS. freqMHz is
+// the receive frequency, 0 when unknown.
+func parseFrame(b []byte, freqMHz int) (*Frame, bool) {
 	if len(b) < shortHeaderLen || b[0]&fcVersionMask != 0 {
 		return nil, false
 	}
@@ -120,7 +121,7 @@ func parseFrame(b []byte) (*Frame, bool) {
 			if flags&flagOrder != 0 {
 				hdr += htControlLen
 			}
-			f.BSS = parseBeaconBody(b[min(hdr, len(b)):])
+			f.BSS = parseBeaconBody(b[min(hdr, len(b)):], freqMHz)
 		}
 	case typeControl:
 		f.Receiver = mac(b, addr1Off)
@@ -135,12 +136,14 @@ func parseFrame(b []byte) (*Frame, bool) {
 
 // parseBeaconBody decodes the fixed parameters and elements of a beacon or
 // probe response, or returns nil when the fixed parameters are truncated.
-func parseBeaconBody(body []byte) *BSS {
+// freqMHz only separates 802.11a from 802.11g: an off-channel beacon is still
+// heard in its own band.
+func parseBeaconBody(body []byte, freqMHz int) *BSS {
 	if len(body) < beaconFixedLen {
 		return nil
 	}
 	capability := binary.LittleEndian.Uint16(body[capabilityOff:])
-	bss := ParseBSS(body[beaconFixedLen:], capability, 0)
+	bss := ParseBSS(body[beaconFixedLen:], capability, freqMHz)
 	return &bss
 }
 

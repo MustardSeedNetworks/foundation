@@ -199,6 +199,20 @@ func TestDecodeKinds(t *testing.T) {
 	}
 }
 
+// TestDecodeBandFromRadiotap: a legacy OFDM beacon received on 5 GHz is
+// 802.11a, which only the radiotap frequency can tell from 802.11g.
+func TestDecodeBandFromRadiotap(t *testing.T) {
+	t.Parallel()
+	rt5GHz := []byte{0, 0, 12, 0, 0x08, 0, 0, 0, 0x3c, 0x14, 0x40, 0x01} // channel 5180 MHz
+	f, err := Decode(join(rt5GHz, header(0x80, 0, bcastMAC, apMAC, apMAC), beaconBody(0, ratesOFDM())))
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if f.Radio.Band != Band5GHz || f.Radio.Channel != 36 || f.BSS.Standard != Standard80211a {
+		t.Errorf("band/channel/standard = %v/%d/%v, want 5 GHz/36/802.11a", f.Radio.Band, f.Radio.Channel, f.BSS.Standard)
+	}
+}
+
 func TestDecodeFlags(t *testing.T) {
 	t.Parallel()
 	f, err := Decode(join(radiotapEmpty(), header(0x08, flagToDS|flagFromDS|flagRetry|flagProtected, apMAC, apMAC, staMAC)))
