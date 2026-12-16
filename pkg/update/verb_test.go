@@ -14,7 +14,8 @@ import (
 )
 
 // Due runs before any network call, so it alone decides whether a scheduled
-// run calls out.
+// run calls out. A request that is due is left for Updater.Run to take under
+// the run lock; one that is not is dropped.
 func TestDueDecidesFromTheDataDirectory(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
@@ -22,11 +23,15 @@ func TestDueDecidesFromTheDataDirectory(t *testing.T) {
 		request     bool
 		want        update.Trigger
 		wantDropped bool
+		wantPending bool
 	}{
 		{name: "default", want: update.TriggerNone},
 		{name: "checking only", settings: update.Settings{Check: true}, want: update.TriggerNone},
 		{name: "automatic", settings: update.Settings{Check: true, Automatic: true}, want: update.TriggerAutomatic},
-		{name: "requested", settings: update.Settings{Check: true}, request: true, want: update.TriggerRequest},
+		{
+			name: "requested", settings: update.Settings{Check: true}, request: true,
+			want: update.TriggerRequest, wantPending: true,
+		},
 		{
 			name: "request left after checking was turned off", request: true,
 			want: update.TriggerNone, wantDropped: true,
@@ -46,8 +51,8 @@ func TestDueDecidesFromTheDataDirectory(t *testing.T) {
 			if err != nil || got != tc.want || dropped != tc.wantDropped {
 				t.Fatalf("Due = %q, dropped %v, %v; want %q, dropped %v", got, dropped, err, tc.want, tc.wantDropped)
 			}
-			if pending, err := update.PendingRequest(dir); err != nil || pending {
-				t.Fatalf("PendingRequest after Due = %v, %v; want the request taken", pending, err)
+			if _, pending, err := update.PendingRequest(dir); err != nil || pending != tc.wantPending {
+				t.Fatalf("PendingRequest after Due = %v, %v; want %v", pending, err, tc.wantPending)
 			}
 		})
 	}
@@ -63,6 +68,21 @@ func TestTakeRequestRefusesWhatItCannotTrust(t *testing.T) {
 	}
 	if _, _, err := update.TakeRequest(dir); err == nil {
 		t.Fatal("TakeRequest accepted a request naming a version")
+	}
+}
+
+// The daemon shows who asked while the request waits, so reading it must not
+// take it.
+func TestPendingRequestReadsWithoutTaking(t *testing.T) {
+	dir := t.TempDir()
+	if err := update.SaveRequest(dir, update.Request{RequestedAt: time.Now(), By: "admin"}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		req, pending, err := update.PendingRequest(dir)
+		if err != nil || !pending || req.By != "admin" {
+			t.Fatalf("PendingRequest = %+v, %v, %v; want admin's request, still waiting", req, pending, err)
+		}
 	}
 }
 
@@ -132,7 +152,7 @@ func TestDueTakesTheRequestEvenWhenSettingsAreBad(t *testing.T) {
 	if err == nil || got != update.TriggerNone || !dropped {
 		t.Fatalf("Due with bad settings = %q, dropped %v, %v; want an error, nothing due, request dropped", got, dropped, err)
 	}
-	if pending, err := update.PendingRequest(dir); err != nil || pending {
+	if _, pending, err := update.PendingRequest(dir); err != nil || pending {
 		t.Fatalf("PendingRequest = %v, %v; want the request taken", pending, err)
 	}
 }

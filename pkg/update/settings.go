@@ -116,27 +116,39 @@ func SaveRequest(dataDir string, req Request) error {
 // TakeRequest reads and removes the install request, so one request causes
 // at most one attempt. A missing file is no request.
 func TakeRequest(dataDir string) (Request, bool, error) {
-	var req Request
-	found, err := readFile(dataDir, RequestName, &req)
-	if err != nil || !found {
-		return Request{}, found, err
-	}
-	root, err := os.OpenRoot(dataDir)
+	root, err := OpenDataDir(dataDir)
 	if err != nil {
 		return Request{}, false, err
 	}
 	defer root.Close()
-	if err = root.Remove(RequestName); err != nil {
-		return Request{}, false, fmt.Errorf("remove the update request: %w", err)
+	var req Request
+	found, err := readIn(root, RequestName, &req)
+	if err != nil || !found {
+		return Request{}, found, err
+	}
+	if err = removeRequest(root); err != nil {
+		return Request{}, false, err
 	}
 	return req, true, nil
 }
 
-// PendingRequest reports whether an install request is waiting, without
-// taking it.
-func PendingRequest(dataDir string) (bool, error) {
-	var req Request
-	return readFile(dataDir, RequestName, &req)
+// PendingRequest returns the waiting install request, without taking it.
+// found is false when none is waiting.
+func PendingRequest(dataDir string) (req Request, found bool, err error) {
+	found, err = readFile(dataDir, RequestName, &req)
+	if err != nil || !found {
+		return Request{}, found, err
+	}
+	return req, true, nil
+}
+
+// removeRequest removes the install request, if there is one, without
+// reading it: a request the verb cannot parse is still consumed.
+func removeRequest(root *os.Root) error {
+	if err := root.Remove(RequestName); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remove the update request: %w", err)
+	}
+	return nil
 }
 
 // Outcome is how an update attempt ended.
@@ -184,11 +196,16 @@ func LoadStatus(dataDir string) (Status, bool, error) {
 // readFile decodes name in dataDir into v, strictly. found is false when the
 // file does not exist.
 func readFile(dataDir, name string, v any) (bool, error) {
-	root, err := os.OpenRoot(dataDir)
+	root, err := OpenDataDir(dataDir)
 	if err != nil {
 		return false, err
 	}
 	defer root.Close()
+	return readIn(root, name, v)
+}
+
+// readIn decodes name in the opened data directory into v, strictly.
+func readIn(root *os.Root, name string, v any) (bool, error) {
 	file, err := root.Open(name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
@@ -201,7 +218,7 @@ func readFile(dataDir, name string, v any) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("read %s: %w", name, err)
 	}
-	path := filepath.Join(dataDir, name)
+	path := filepath.Join(root.Name(), name)
 	if len(data) > maxFileBytes {
 		return false, fmt.Errorf("%s is larger than %d bytes", path, maxFileBytes)
 	}
@@ -220,7 +237,7 @@ func writeFile(dataDir, name string, v any) error {
 	if err != nil {
 		return err
 	}
-	root, err := os.OpenRoot(dataDir)
+	root, err := OpenDataDir(dataDir)
 	if err != nil {
 		return err
 	}
@@ -240,7 +257,7 @@ func writeFile(dataDir, name string, v any) error {
 	_, err = file.Write(append(data, '\n'))
 	err = errors.Join(err, file.Close())
 	if err == nil {
-		err = ShareWithDataDir(filepath.Join(dataDir, tmp), dataDir)
+		err = shareInDataDir(root, tmp)
 	}
 	if err == nil {
 		err = root.Rename(tmp, name)

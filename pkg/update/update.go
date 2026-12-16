@@ -71,9 +71,9 @@ func (u *Updater) Run(ctx context.Context) (string, error) {
 		return "", err
 	}
 	defer unlock()
-	// The update runs as root and may have just created the lock; the daemon
-	// opens it as its own account.
-	if err = ShareWithDataDir(filepath.Join(u.DataDir, RunLockName), u.DataDir); err != nil {
+	// Under the run lock, the install request is taken: this attempt answers
+	// it, whatever its outcome, and a request made during a run waited for it.
+	if err = u.takeRequest(); err != nil {
 		return "", err
 	}
 
@@ -148,6 +148,15 @@ func (u *Updater) Run(ctx context.Context) (string, error) {
 	}
 	log.InfoContext(ctx, "update installed", "event", "update.installed")
 	return to, os.RemoveAll(work)
+}
+
+func (u *Updater) takeRequest() error {
+	root, err := OpenDataDir(u.DataDir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return removeRequest(root)
 }
 
 // fetch downloads and verifies the target release and the running one, and
