@@ -8,7 +8,9 @@ reproduces the committed `docs/openapi.yaml` exactly.
   every registry route is `auth: true`, `admin` became `scope: "admin"`, the
   `/api/` 404 fallback is `hidden`, and the two unauthenticated introspection
   routes niac registers outside its registry are listed with `auth: false`.
-- `error-schema.json` is niac's reflected `api.ErrorResponse` schema.
 
-The test asserts `Generate` reproduces `openapi.yaml` byte for byte. Refresh all
-four files together from one niac commit, never one at a time.
+`openapi.yaml`'s `components.schemas.Error` is foundation's own `apierr.Body`
+schema, regenerated when `Generate` took that schema over from the product
+(F-36); the rest is niac's output. The test asserts `Generate` reproduces
+`openapi.yaml` byte for byte. Refresh the files together from one niac commit,
+never one at a time.

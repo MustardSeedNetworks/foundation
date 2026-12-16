@@ -47,3 +47,12 @@ linters:
         linters:
           - gosec
         text: G204|G702
+      # G401 and G505 flag SHA-1. The Pwned Passwords range API is keyed by
+      # SHA-1 and nothing else: the digest only picks the 5-character range
+      # prefix the request sends, and is never stored or compared for
+      # authentication. Scoped to that one file, so SHA-1 anywhere else is
+      # still a finding.
+      - path: pkg/passwordpolicy/hibp\.go
+        linters:
+          - gosec
+        text: G401|G505
