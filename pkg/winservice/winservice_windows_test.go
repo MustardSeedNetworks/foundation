@@ -1,0 +1,347 @@
+// SPDX-License-Identifier: BUSL-1.1
+
+//go:build windows
+
+package winservice
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/svc"
+	"golang.org/x/sys/windows/svc/mgr"
+)
+
+type handlerResult struct {
+	states      []svc.State
+	svcSpecific bool
+	code        uint32
+}
+
+// drive runs the handler against fake SCM channels and returns the statuses
+// it reported in order, plus what Execute returned.
+func drive(t *testing.T, h handler, requests ...svc.Cmd) handlerResult {
+	t.Helper()
+	reqCh := make(chan svc.ChangeRequest, len(requests))
+	for _, cmd := range requests {
+		reqCh <- svc.ChangeRequest{Cmd: cmd}
+	}
+	statusCh := make(chan svc.Status, 16)
+	var result handlerResult
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		result.svcSpecific, result.code = h.Execute(nil, reqCh, statusCh)
+	}()
+	select {
+	case <-finished:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Execute did not return")
+	}
+	close(statusCh)
+	for st := range statusCh {
+		result.states = append(result.states, st.State)
+	}
+	return result
+}
+
+func running(run func(context.Context) error) handler {
+	return handler{
+		prepare: func() (func(context.Context) error, error) { return run, nil },
+		report:  func(error) {},
+	}
+}
+
+func untilCancelled(ctx context.Context) error {
+	<-ctx.Done()
+	return nil
+}
+
+func TestHandlerStopCancelsRun(t *testing.T) {
+	t.Parallel()
+	cancelled := make(chan struct{})
+	got := drive(t, running(func(ctx context.Context) error {
+		<-ctx.Done()
+		close(cancelled)
+		return errors.New("shutdown went badly")
+	}), svc.Stop)
+	select {
+	case <-cancelled:
+	default:
+		t.Error("stop did not cancel the run function's context")
+	}
+	want := []svc.State{svc.StartPending, svc.Running, svc.StopPending}
+	if !slices.Equal(got.states, want) {
+		t.Fatalf("states = %v, want %v", got.states, want)
+	}
+	if got.svcSpecific || got.code != 0 {
+		t.Errorf("Execute = (%v, %d), want a clean stop (false, 0)", got.svcSpecific, got.code)
+	}
+}
+
+func TestHandlerUnpromptedReturnIsAFailure(t *testing.T) {
+	t.Parallel()
+	for name, runErr := range map[string]error{"with an error": errors.New("port in use"), "nil": nil} {
+		got := drive(t, running(func(context.Context) error { return runErr }))
+		if !got.svcSpecific || got.code == 0 {
+			t.Errorf("%s: Execute = (%v, %d), want a service-specific failure", name, got.svcSpecific, got.code)
+		}
+	}
+}
+
+func TestHandlerPrepareRefusalNeverReportsRunning(t *testing.T) {
+	t.Parallel()
+	var reported error
+	refusal := errors.New("data directory is not private")
+	got := drive(t, handler{
+		prepare: func() (func(context.Context) error, error) { return nil, refusal },
+		report:  func(err error) { reported = err },
+	})
+	if !slices.Equal(got.states, []svc.State{svc.StartPending}) {
+		t.Errorf("states = %v, want StartPending only", got.states)
+	}
+	if !got.svcSpecific || got.code == 0 {
+		t.Errorf("Execute = (%v, %d), want a service-specific failure", got.svcSpecific, got.code)
+	}
+	if !errors.Is(reported, refusal) {
+		t.Errorf("reported %v, want the refusal", reported)
+	}
+}
+
+func TestHandlerAnswersInterrogate(t *testing.T) {
+	t.Parallel()
+	got := drive(t, running(untilCancelled), svc.Interrogate, svc.Shutdown)
+	if len(got.states) != 4 {
+		t.Fatalf("states = %v, want StartPending, Running, the interrogate reply and StopPending", got.states)
+	}
+}
+
+func TestCommandLineQuotesPath(t *testing.T) {
+	t.Parallel()
+	got := commandLine(`C:\Program Files\Example\example.exe`, []string{"service", "run"})
+	want := `"C:\Program Files\Example\example.exe" service run`
+	if got != want {
+		t.Errorf("commandLine = %s, want %s", got, want)
+	}
+}
+
+func TestRecoveryActions(t *testing.T) {
+	t.Parallel()
+	restart := mgr.RecoveryAction{Type: mgr.ServiceRestart, Delay: 5 * time.Second}
+	tests := []struct {
+		name string
+		in   Recovery
+		want []mgr.RecoveryAction
+	}{
+		{"zero is no recovery", Recovery{}, nil},
+		{"no delay is no recovery", Recovery{MaxRestarts: 3}, nil},
+		{"unlimited restarts", Recovery{RestartDelay: 5 * time.Second}, []mgr.RecoveryAction{restart}},
+		{
+			"two restarts then stay stopped",
+			Recovery{RestartDelay: 5 * time.Second, MaxRestarts: 2},
+			[]mgr.RecoveryAction{restart, restart, {Type: mgr.NoAction}},
+		},
+	}
+	for _, tt := range tests {
+		if got := recoveryActions(tt.in); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: recoveryActions = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestConfig(t *testing.T) {
+	t.Parallel()
+	auto := Service{Name: "Example"}.config(mgr.Config{})
+	if auto.StartType != mgr.StartAutomatic || !auto.DelayedAutoStart || auto.ServiceStartName != "LocalSystem" {
+		t.Errorf("automatic config = %+v", auto)
+	}
+	current := mgr.Config{
+		ServiceType:      windows.SERVICE_WIN32_OWN_PROCESS,
+		ErrorControl:     mgr.ErrorNormal,
+		Dependencies:     []string{"Tcpip"},
+		ServiceStartName: `NT SERVICE\Example`,
+		DelayedAutoStart: true,
+	}
+	manual := Service{Name: "Example", StartType: StartManual, Account: `NT SERVICE\Example`}.config(current)
+	if manual.ServiceType != current.ServiceType || manual.ErrorControl != current.ErrorControl ||
+		!slices.Equal(manual.Dependencies, current.Dependencies) {
+		t.Errorf("config dropped settings it does not own: %+v", manual)
+	}
+	if manual.StartType != mgr.StartManual || manual.DelayedAutoStart || manual.ServiceStartName != `NT SERVICE\Example` {
+		t.Errorf("manual config = %+v", manual)
+	}
+}
+
+func TestWithinIgnoresCase(t *testing.T) {
+	t.Parallel()
+	if !within(`C:\Program Files\Example`, `c:\program files\example\EXAMPLE.EXE`) {
+		t.Error("within is case-sensitive; the Windows file system is not")
+	}
+	if within(`C:\Program Files\Example`, `D:\Program Files\Example\example.exe`) {
+		t.Error("within accepted another volume")
+	}
+}
+
+func TestWaitForState(t *testing.T) {
+	t.Parallel()
+	t.Run("reaches the wanted state", func(t *testing.T) {
+		t.Parallel()
+		calls := 0
+		query := func() (svc.Status, error) {
+			calls++
+			if calls < 3 {
+				return svc.Status{State: svc.StartPending}, nil
+			}
+			return svc.Status{State: svc.Running}, nil
+		}
+		if err := waitForState(query, Running, time.Minute); err != nil {
+			t.Fatalf("waitForState = %v", err)
+		}
+	})
+	t.Run("a stopped service failed to start", func(t *testing.T) {
+		t.Parallel()
+		query := func() (svc.Status, error) { return svc.Status{State: svc.Stopped}, nil }
+		err := waitForState(query, Running, time.Minute)
+		if err == nil || !strings.Contains(err.Error(), "stopped") {
+			t.Fatalf("waitForState = %v, want a stopped error", err)
+		}
+	})
+	t.Run("times out", func(t *testing.T) {
+		t.Parallel()
+		query := func() (svc.Status, error) { return svc.Status{State: svc.StartPending}, nil }
+		err := waitForState(query, Running, time.Millisecond)
+		if err == nil || !strings.Contains(err.Error(), "timed out") {
+			t.Fatalf("waitForState = %v, want a timeout", err)
+		}
+	})
+}
+
+func TestInstallRefusesBinaryOutsideInstallDir(t *testing.T) {
+	t.Parallel()
+	s := Service{Name: "FoundationWinserviceNeverInstalled", InstallDir: t.TempDir()}
+	if _, err := s.Install(); !errors.Is(err, ErrOutsideInstallDir) {
+		t.Fatalf("Install() = %v, want ErrOutsideInstallDir", err)
+	}
+}
+
+func TestRunFromConsoleIsNotAService(t *testing.T) {
+	t.Parallel()
+	err := Service{Name: "Example"}.Run(func() (func(context.Context) error, error) {
+		return untilCancelled, nil
+	})
+	if !errors.Is(err, ErrNotService) {
+		t.Fatalf("Run() = %v, want ErrNotService", err)
+	}
+}
+
+const (
+	helperNameEnv   = "WINSERVICE_TEST_NAME"
+	helperRefuseEnv = "WINSERVICE_TEST_REFUSE"
+)
+
+// TestServiceHelper is the service TestServiceLifecycle registers: the SCM
+// runs this test binary with -test.run selecting it and the helper environment
+// set. Run directly, it skips.
+func TestServiceHelper(t *testing.T) {
+	name := os.Getenv(helperNameEnv)
+	if name == "" {
+		t.Skip("run by the service control manager in TestServiceLifecycle")
+	}
+	err := Service{Name: name}.Run(func() (func(context.Context) error, error) {
+		if os.Getenv(helperRefuseEnv) != "" {
+			return nil, errors.New("refused by the test")
+		}
+		return untilCancelled, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func requireElevated(t *testing.T) {
+	t.Helper()
+	if !windows.GetCurrentProcessToken().IsElevated() {
+		t.Skip("needs an elevated token to register a service")
+	}
+}
+
+func TestServiceLifecycle(t *testing.T) {
+	requireElevated(t)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exe, err = filepath.EvalSymlinks(exe); err != nil {
+		t.Fatal(err)
+	}
+	name := fmt.Sprintf("FoundationWinserviceTest%d", os.Getpid())
+	s := Service{
+		Name:        name,
+		DisplayName: name,
+		Description: "pkg/winservice test service",
+		Args:        []string{"-test.run=^TestServiceHelper$"},
+		InstallDir:  filepath.Dir(exe),
+		StartType:   StartManual,
+		Recovery:    Recovery{RestartDelay: 5 * time.Second, MaxRestarts: 2, ResetPeriod: time.Minute},
+		Environment: []string{helperNameEnv + "=" + name},
+	}
+	t.Cleanup(func() { _ = s.Uninstall() })
+
+	mustState := func(want State) {
+		t.Helper()
+		got, err := s.Status()
+		if err != nil || got != want {
+			t.Fatalf("Status() = %s, %v; want %s", got, err, want)
+		}
+	}
+
+	if created, err := s.Install(); err != nil || !created {
+		t.Fatalf("first Install() = %v, %v; want created", created, err)
+	}
+	if created, err := s.Install(); err != nil || created {
+		t.Fatalf("second Install() = %v, %v; want an update", created, err)
+	}
+	mustState(Stopped)
+	if err = s.Start(); err != nil {
+		t.Fatalf("Start() = %v", err)
+	}
+	mustState(Running)
+	if err = s.Start(); err != nil {
+		t.Fatalf("Start() on a running service = %v", err)
+	}
+	if err = s.Stop(); err != nil {
+		t.Fatalf("Stop() = %v", err)
+	}
+	mustState(Stopped)
+
+	refusing := s
+	refusing.Environment = append(slices.Clone(s.Environment), helperRefuseEnv+"=1")
+	// No recovery, so the SCM does not restart the refusal while this test
+	// goes on; it also covers clearing recovery on an update.
+	refusing.Recovery = Recovery{}
+	if _, err = refusing.Install(); err != nil {
+		t.Fatalf("Install() with a refusing environment = %v", err)
+	}
+	began := time.Now()
+	if err = refusing.Start(); err == nil || !strings.Contains(err.Error(), "stopped while starting") {
+		t.Fatalf("Start() of a refusing service = %v, want a stopped-while-starting error", err)
+	}
+	if elapsed := time.Since(began); elapsed > StateTimeout/2 {
+		t.Errorf("a refused start took %s to report", elapsed)
+	}
+
+	if err = s.Uninstall(); err != nil {
+		t.Fatalf("Uninstall() = %v", err)
+	}
+	if _, err = s.Status(); !errors.Is(err, ErrNotInstalled) {
+		t.Fatalf("Status() after Uninstall = %v, want ErrNotInstalled", err)
+	}
+}
