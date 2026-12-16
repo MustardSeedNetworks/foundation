@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.53.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.52.0...v0.53.0) (2026-12-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* **session,totp:** session.Config.Epoch is func(account string) uint64. Single-account products pass a closure that ignores the name.
+
+### Features
+
+* **session,totp:** per-account sessions and TOTP replay guard ([#446](https://github.com/MustardSeedNetworks/foundation/issues/446)) ([eff6030](https://github.com/MustardSeedNetworks/foundation/commit/eff60309919d87aaeb22427dcc3718adfdc820da))
+* **topology-map:** shared topology map package in ui/ ([#449](https://github.com/MustardSeedNetworks/foundation/issues/449)) ([a21a1f9](https://github.com/MustardSeedNetworks/foundation/commit/a21a1f9e7e1273582fdf09f746e0dd5028b83d1a))
+
+
+### Bug Fixes
+
+* **totp:** refuse an empty secret in Verifier ([#448](https://github.com/MustardSeedNetworks/foundation/issues/448)) ([d8b4390](https://github.com/MustardSeedNetworks/foundation/commit/d8b4390d0f13e62d22bc265377d59305338d5a54))
+* **update:** take a request under the run lock, refuse a linked data directory ([#443](https://github.com/MustardSeedNetworks/foundation/issues/443)) ([192f8a3](https://github.com/MustardSeedNetworks/foundation/commit/192f8a388328fa848220746ae9d576daa092ad55)), closes [#442](https://github.com/MustardSeedNetworks/foundation/issues/442)
+
+
+### Continuous Integration
+
+* pin every .github ref to the v1.16.1 release ([#433](https://github.com/MustardSeedNetworks/foundation/issues/433)) ([f5a6451](https://github.com/MustardSeedNetworks/foundation/commit/f5a6451a3dc8f51f5e75cf9e558c3ebb83a2059e))
+
 ## [0.52.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.51.5...v0.52.0) (2026-12-16)
 
 

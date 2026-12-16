@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.7.2...auth-ui-v0.8.0) (2026-12-16)
+
+
+### Features
+
+* **topology-map:** shared topology map package in ui/ ([#449](https://github.com/MustardSeedNetworks/foundation/issues/449)) ([a21a1f9](https://github.com/MustardSeedNetworks/foundation/commit/a21a1f9e7e1273582fdf09f746e0dd5028b83d1a))
+
 ## [0.7.2](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.7.1...auth-ui-v0.7.2) (2026-12-15)
 
 
