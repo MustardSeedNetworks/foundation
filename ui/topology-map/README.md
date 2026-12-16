@@ -1,0 +1,81 @@
+# Shared topology map
+
+`@mustardseednetworks/topology-map` is the network map core every Mustard Seed
+Networks product draws from: devices as symbols, configured links solid,
+discovered links dashed, one device-type vocabulary. It is source-available
+under BUSL-1.1, the same posture as the rest of foundation. It ships as a
+tarball attached to each `topology-map-vX.Y.Z` GitHub release and is never
+published to a registry. Its package version is independent of the Foundation
+Go module and of `@mustardseednetworks/auth-ui`.
+
+## Entry points
+
+- `@mustardseednetworks/topology-map` is the framework-free core and is safe to
+  import from a Web Worker:
+  - the input model: `TopologyNode`, `TopologyLink`, `TopologyNeighbor`;
+  - the pipeline: `mergeLinks`, `filterGraph`, `neighbourhood`, `sitesOf`;
+  - the layout: `buildLayout`, `layoutNodes`, `createEdges`, leaf packing,
+    rank wrapping and chain folding;
+  - label placement: `placeLabels`, `decorateEdges`;
+  - the tier bands: `deriveTiers`;
+  - the worker messages: `LayoutRequest`, `LayoutReply`;
+  - the vocabulary: `AUTHORED_DEVICE_TYPES`, `normalizeDeviceType` and the
+    device colours.
+- `@mustardseednetworks/topology-map/react` holds what needs React or React
+  Flow at runtime: the device symbols and `deviceTypeIcons`, `DeviceSymbolNode`,
+  `placeNodes` and `useTierBands`.
+
+`react` and `@xyflow/react` are peer dependencies.
+
+## Boundary
+
+The package draws; the product speaks. Copy, translation, tooltips, legends
+and page chrome stay in each product. `DeviceSymbolNode` takes its accessible
+name as `description` and forwards `aria-describedby` and `onClick`, so a
+product's tooltip can wrap it. The product also owns:
+
+- the worker entry: a module that answers `LayoutRequest` with
+  `buildLayout`. Bundlers resolve `new Worker(new URL(...))` reliably only
+  inside the product's own source;
+- the names of the layout modes in `LAYOUT_MODES` and of the tier bands
+  (`Tier.label` is a key, not copy).
+
+A product's API types need no mapping layer. They satisfy the input model
+structurally.
+
+## Shared vocabulary
+
+`AUTHORED_DEVICE_TYPES` is the list of device types an author can write. A
+product whose schema carries its own copy asserts in a test that the two
+lists agree. `normalizeDeviceType` folds the aliases authors and discovery
+protocols use (`ap`, `access_point`, `phone`, `pc`, ...) into the canonical
+type. Anything unrecognised becomes `unknown`.
+
+## Styling
+
+The package ships no CSS. Theming stays in the fleet's shared theme file (D6).
+Components use the theme's Tailwind utilities, and colours are read from
+these custom properties, which the theme defines:
+
+- `--color-device-<type>`, one for each device type, plus `--color-device-unknown`;
+- `--color-link-10m` … `--color-link-100g` and `--color-link-trunk`;
+- `--color-status-warning` and `--color-status-error` for link utilization;
+- `--color-border-muted` and `--color-bg-elevated`.
+
+Tailwind does not scan `node_modules`. A product adds the package to its
+sources, for example `@source "../node_modules/@mustardseednetworks/topology-map/dist";`.
+
+The device symbols are vendored from Material Symbols under Apache-2.0. See
+`NOTICE.md`.
+
+## Validation
+
+Use the repository's pinned Node/npm versions, then run from this directory:
+
+```sh
+npm ci
+npm run lint
+npm run typecheck
+npm run test:coverage
+npm run test:package
+```

@@ -16,6 +16,14 @@
       "initial-version": "0.1.0",
       "bump-minor-pre-major": true,
       "changelog-path": "CHANGELOG.md"
+    },
+    "ui/topology-map": {
+      "release-type": "node",
+      "component": "topology-map",
+      "include-component-in-tag": true,
+      "initial-version": "0.1.0",
+      "bump-minor-pre-major": true,
+      "changelog-path": "CHANGELOG.md"
     }
   },
   "changelog-sections": [
