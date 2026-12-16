@@ -1,0 +1,368 @@
+// SPDX-License-Identifier: BUSL-1.1
+
+package supportbundle
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"strings"
+)
+
+// Swap replaces a set of live files as one change. [Swap.Write] stages each
+// new file beside the one it replaces and [Swap.Remove] marks one for
+// deletion; nothing live changes until [Swap.Commit], which moves every
+// original aside, installs the staged files by rename and, if any step fails,
+// puts every original back. A restore that fails therefore leaves the files
+// exactly as they were, apart from the commit's own renames being undone.
+//
+// Destinations are given as a name under an [os.Root], so a product whose
+// files live in several directories opens a root on each. Staging beside the
+// destination keeps every rename inside one directory and one filesystem.
+//
+// Staged files sit beside their destinations under hidden names that
+// [SideFile] recognises, so a product that lists a directory to back it up or
+// to decide what a restore removes skips them.
+//
+// The zero Swap is ready to use. Defer [Swap.Abort], which removes whatever
+// was staged and does nothing once Commit has run.
+type Swap struct {
+	items   []*swapItem
+	created []createdDir
+	done    bool
+}
+
+type swapItem struct {
+	dir     *os.Root
+	name    string
+	staged  string // the staged file; empty for a removal
+	aside   string // where the original went during Commit
+	existed bool
+	// moved and installed record how far Commit got, for the rollback.
+	moved, installed bool
+}
+
+type createdDir struct {
+	dir  *os.Root
+	name string
+}
+
+// Write stages body as the new content of name under dir, with mode as its
+// permission bits. A missing parent directory is created owner-only. The
+// staged file and any directory created for it take the owner of dir itself,
+// so a restore run as root leaves files the service account can read.
+//
+// Write refuses a destination that is a link or not a regular file, one
+// under a link, and one where the file or a directory above it is owned by
+// anyone but dir's owner. Side files a crashed restore left beside the
+// destination are removed first; if the destination is missing and an
+// original set aside by an interrupted commit is still there, Write refuses
+// and names it rather than lose it.
+func (s *Swap) Write(dir *os.Root, name string, body io.Reader, mode fs.FileMode) error {
+	if err := s.admit(dir, name); err != nil {
+		return err
+	}
+	if mode&^fs.ModePerm != 0 {
+		return fmt.Errorf("supportbundle: mode %v for %s is not plain permission bits", mode, name)
+	}
+	own, err := rootOwner(dir)
+	if err != nil {
+		return err
+	}
+	if err = s.makeParents(dir, name, own); err != nil {
+		return err
+	}
+	existed, err := checkTarget(dir, name, own)
+	if err != nil {
+		return err
+	}
+	if err = sweep(dir, name, existed); err != nil {
+		return err
+	}
+	staged := sideName(name, stagedTag)
+	if err = writeStaged(dir, staged, body, mode, own); err != nil {
+		_ = dir.Remove(staged)
+		return err
+	}
+	s.items = append(s.items, &swapItem{dir: dir, name: name, staged: staged, existed: existed})
+	return nil
+}
+
+// Remove marks name under dir for deletion at commit, under the same checks
+// as [Swap.Write]. A name that does not exist is not an error.
+func (s *Swap) Remove(dir *os.Root, name string) error {
+	if err := s.admit(dir, name); err != nil {
+		return err
+	}
+	own, err := rootOwner(dir)
+	if err != nil {
+		return err
+	}
+	if err = checkParents(dir, name, own); err != nil {
+		return err
+	}
+	existed, err := checkTarget(dir, name, own)
+	if err == nil {
+		err = sweep(dir, name, existed)
+	}
+	if err != nil || !existed {
+		return err
+	}
+	s.items = append(s.items, &swapItem{dir: dir, name: name, existed: true})
+	return nil
+}
+
+// admit refuses a call after Commit or Abort, an unsafe name (a side file
+// included), and a second change to the same file.
+func (s *Swap) admit(dir *os.Root, name string) error {
+	if s.done {
+		return errors.New("supportbundle: swap already committed or aborted")
+	}
+	if err := checkName(name); err != nil {
+		return err
+	}
+	for _, it := range s.items {
+		if it.dir != dir {
+			continue
+		}
+		if strings.EqualFold(it.name, name) {
+			return fmt.Errorf("supportbundle: %s is already part of this swap", name)
+		}
+	}
+	return nil
+}
+
+// Commit installs every staged file and removes every marked one. If any step
+// fails, each original is moved back and the error says so; an error from the
+// rollback itself is joined to it, with the name an original was left under.
+// Once Commit returns, the swap is finished either way.
+func (s *Swap) Commit() error {
+	if s.done {
+		return errors.New("supportbundle: swap already committed or aborted")
+	}
+	defer s.Abort()
+	// A link planted, or a file replaced, while the swap was being staged is
+	// caught here, before the first rename.
+	for _, it := range s.items {
+		own, err := rootOwner(it.dir)
+		if err == nil {
+			err = checkParents(it.dir, it.name, own)
+		}
+		if err != nil {
+			return err
+		}
+		if it.existed, err = checkTarget(it.dir, it.name, own); err != nil {
+			return err
+		}
+	}
+	for _, it := range s.items {
+		if err := it.commit(); err != nil {
+			return errors.Join(err, s.rollback())
+		}
+	}
+	// The originals are no longer needed. One that cannot be removed is a
+	// stale owner-only file beside the restored one, not a failed restore.
+	for _, it := range s.items {
+		if it.moved {
+			_ = it.dir.Remove(it.aside)
+		}
+	}
+	s.created = nil
+	return nil
+}
+
+func (it *swapItem) commit() error {
+	if it.existed {
+		it.aside = sideName(it.name, asideTag)
+		if err := it.dir.Rename(it.name, it.aside); err != nil {
+			return fmt.Errorf("supportbundle: move aside %s: %w", it.name, err)
+		}
+		it.moved = true
+	}
+	if it.staged == "" {
+		return nil
+	}
+	if err := it.dir.Rename(it.staged, it.name); err != nil {
+		return fmt.Errorf("supportbundle: install %s: %w", it.name, err)
+	}
+	it.installed = true
+	return nil
+}
+
+// rollback undoes Commit's renames, last first.
+func (s *Swap) rollback() error {
+	var errs []error
+	for i := len(s.items) - 1; i >= 0; i-- {
+		it := s.items[i]
+		var err error
+		switch {
+		case it.moved:
+			err = it.dir.Rename(it.aside, it.name)
+		case it.installed:
+			err = it.dir.Remove(it.name)
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("supportbundle: roll back %s (the original is at %s): %w",
+				it.name, it.aside, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// Abort removes every staged file and every directory Write created that is
+// still empty. It does nothing after Commit, and is safe to call twice.
+func (s *Swap) Abort() {
+	if s.done {
+		return
+	}
+	s.done = true
+	for _, it := range s.items {
+		if it.staged != "" && !it.installed {
+			_ = it.dir.Remove(it.staged)
+		}
+	}
+	for i := len(s.created) - 1; i >= 0; i-- {
+		_ = s.created[i].dir.Remove(s.created[i].name)
+	}
+}
+
+// makeParents creates the missing directories above name, owner-only and
+// owned by own, and refuses an existing one that is a link, not a directory,
+// or owned by anyone else. Each is created by one Mkdir through dir, so none
+// of them can be redirected.
+func (s *Swap) makeParents(dir *os.Root, name string, own owner) error {
+	parts := strings.Split(name, "/")
+	for i := 1; i < len(parts); i++ {
+		parent := strings.Join(parts[:i], "/")
+		info, err := dir.Lstat(parent)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			if err = dir.Mkdir(parent, 0o700); err != nil {
+				return fmt.Errorf("supportbundle: create %s: %w", parent, err)
+			}
+			s.created = append(s.created, createdDir{dir: dir, name: parent})
+			if err = own.give(dir, parent); err != nil {
+				return err
+			}
+		case err != nil:
+			return fmt.Errorf("supportbundle: inspect %s: %w", parent, err)
+		default:
+			if err = checkParent(info, name, parent, own); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// checkParents is makeParents without the creating. [os.Root] would follow a
+// link that stays inside it; a restore follows none.
+func checkParents(dir *os.Root, name string, own owner) error {
+	parts := strings.Split(name, "/")
+	for i := 1; i < len(parts); i++ {
+		parent := strings.Join(parts[:i], "/")
+		info, err := dir.Lstat(parent)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return nil
+		case err != nil:
+			return fmt.Errorf("supportbundle: inspect %s: %w", parent, err)
+		}
+		if err = checkParent(info, name, parent, own); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkParent(info fs.FileInfo, name, parent string, own owner) error {
+	if !info.IsDir() {
+		return fmt.Errorf("%w %s: %s is a link or not a directory", ErrUnsafeTarget, name, parent)
+	}
+	return own.check(info, name, parent)
+}
+
+// checkTarget reports whether name exists, and refuses it when it is a link,
+// is not a regular file, or belongs to anyone but own: replacing that would
+// act on what the link points at, or on a file another account put there.
+func checkTarget(dir *os.Root, name string, own owner) (bool, error) {
+	info, err := dir.Lstat(name)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("supportbundle: inspect %s: %w", name, err)
+	case !info.Mode().IsRegular():
+		return false, fmt.Errorf("%w %s: it is a link or not a regular file", ErrUnsafeTarget, name)
+	}
+	return true, own.check(info, name, name)
+}
+
+// writeStaged creates staged with exactly mode, whatever the umask, fills it
+// from body and flushes it, so the rename at commit installs complete content.
+func writeStaged(dir *os.Root, staged string, body io.Reader, mode fs.FileMode, own owner) error {
+	file, err := dir.OpenFile(staged, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	if err != nil {
+		return fmt.Errorf("supportbundle: stage %s: %w", staged, err)
+	}
+	_, err = io.Copy(file, body)
+	if err == nil {
+		err = file.Chmod(mode)
+	}
+	if err == nil {
+		err = file.Sync()
+	}
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return fmt.Errorf("supportbundle: stage %s: %w", staged, err)
+	}
+	return own.give(dir, staged)
+}
+
+// owner is the account every file a swap touches must belong to: the owner of
+// the directory the root was opened on. Anchoring on the root rather than on
+// each file's own directory means a subdirectory another account owns is
+// refused, not trusted and handed a private key.
+type owner struct {
+	uid, gid int
+	known    bool
+}
+
+func rootOwner(dir *os.Root) (owner, error) {
+	info, err := dir.Lstat(".")
+	if err != nil {
+		return owner{}, fmt.Errorf("supportbundle: inspect %s: %w", dir.Name(), err)
+	}
+	uid, gid, known := ownerOf(info)
+	return owner{uid: uid, gid: gid, known: known}, nil
+}
+
+func (o owner) check(info fs.FileInfo, name, what string) error {
+	uid, _, known := ownerOf(info)
+	if o.known && known && uid != o.uid {
+		return fmt.Errorf("%w %s: %s belongs to uid %d, not uid %d, the owner of the directory restored into",
+			ErrUnsafeTarget, name, what, uid, o.uid)
+	}
+	return nil
+}
+
+// give hands name to o when it belongs to someone else: a restore run as root
+// must not leave a file the service account cannot read. Where the platform
+// reports no owner it does nothing.
+func (o owner) give(dir *os.Root, name string) error {
+	info, err := dir.Lstat(name)
+	if err != nil {
+		return fmt.Errorf("supportbundle: inspect %s: %w", name, err)
+	}
+	if uid, _, known := ownerOf(info); !known || !o.known || uid == o.uid {
+		return nil
+	}
+	if err = dir.Lchown(name, o.uid, o.gid); err != nil {
+		return fmt.Errorf("supportbundle: give %s to uid %d: %w", name, o.uid, err)
+	}
+	return nil
+}
