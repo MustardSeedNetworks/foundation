@@ -15,7 +15,9 @@ package apierr
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -90,6 +92,12 @@ var mappings = map[Code]mapping{
 func (c Code) Valid() bool {
 	_, ok := mappings[c]
 	return ok
+}
+
+// Codes returns the closed set, sorted: the values a client can see in
+// [Body.Code].
+func Codes() []Code {
+	return slices.Sorted(maps.Keys(mappings))
 }
 
 // HTTPStatus is the status a response with this code carries. A code outside

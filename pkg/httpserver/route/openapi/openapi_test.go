@@ -37,8 +37,6 @@ func readJSON(t *testing.T, name string, v any) {
 func TestGenerateReproducesNiac(t *testing.T) {
 	var routes []route.Policy
 	readJSON(t, "routes.json", &routes)
-	var errSchema map[string]any
-	readJSON(t, "error-schema.json", &errSchema)
 	source, err := os.ReadFile(filepath.Join("testdata", "niac", "openapi-source.yaml"))
 	if err != nil {
 		t.Fatal(err)
@@ -49,8 +47,7 @@ func TestGenerateReproducesNiac(t *testing.T) {
 	}
 
 	got, err := openapi.Generate(source, routes, openapi.Options{
-		Header:      niacHeader,
-		ErrorSchema: errSchema,
+		Header: niacHeader,
 	})
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
@@ -71,8 +68,7 @@ const minimalSource = "preamble:\n  openapi: 3.0.3\n"
 func generate(t *testing.T, source string, routes []route.Policy) (map[string]any, error) {
 	t.Helper()
 	out, err := openapi.Generate([]byte(source), routes, openapi.Options{
-		Header:      "# test\n",
-		ErrorSchema: map[string]any{"type": "object"},
+		Header: "# test\n",
 	})
 	if err != nil {
 		return nil, err
@@ -202,11 +198,5 @@ func TestGenerateRejects(t *testing.T) {
 				t.Errorf("err = %v, want it to contain %q", err, tt.want)
 			}
 		})
-	}
-}
-
-func TestGenerateRequiresTheErrorSchema(t *testing.T) {
-	if _, err := openapi.Generate([]byte(minimalSource), nil, openapi.Options{}); err == nil {
-		t.Error("Generate without an error schema succeeded; every error response references it")
 	}
 }

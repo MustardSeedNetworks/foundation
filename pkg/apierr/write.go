@@ -223,10 +223,15 @@ const csrfHint = "Reload the page so it fetches a fresh security token, then ret
 
 // middlewareHint is the next step for a middleware refusal: chosen by the
 // middleware's code when this package knows it, otherwise by the status.
+// corsHint is the next step for a page whose origin CORS refused.
+const corsHint = "Open the interface at the daemon's own address, or ask the administrator to allow this page's origin."
+
 func middlewareHint(status int, code string) string {
 	switch code {
 	case csrf.CodeMissing, csrf.CodeExpired, csrf.CodeInvalid:
 		return csrfHint
+	case route.CodeCORSRefused:
+		return corsHint
 	}
 	return hintForStatus(status)
 }
