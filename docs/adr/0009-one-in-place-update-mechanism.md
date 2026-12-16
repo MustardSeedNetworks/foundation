@@ -59,6 +59,12 @@ bootstrap it after, so the install runs `installer -pkg` with the verified
 package. Rollback installs the previous verified package; component packages
 carry no downgrade guard.
 
+**Automatic install needs checking.** `Settings.Validate` refuses
+`automatic` without `check` on every write and read, so the one switch that
+decides whether anything calls out is `check`. Debian installs run dpkg with
+`DEBIAN_FRONTEND=noninteractive`, so an unattended update never waits on a
+package question.
+
 **Windows replaces the executable only**, as stem does. Files beside it in the
 zip keep their installed version.
 
@@ -69,6 +75,9 @@ zip keep their installed version.
 - The Install button waits for the trigger. On Windows no file watch exists,
   so a request is taken by the next run of the operator-registered scheduled
   task; each product documents that.
+- The state copy covers the data directory only. Configuration a product
+  keeps elsewhere (seed's `/etc/seed`) is not rolled back with it; a release
+  that changes that layout has to migrate it forward-compatibly.
 - The update verb still refuses while the product's run lock is held. A product
   that is usually running something (NIAC's simulation) tells the operator in
   its notice rather than updating under it.

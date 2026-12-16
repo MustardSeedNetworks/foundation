@@ -123,8 +123,10 @@ func (m debMethod) Asset(version, goarch string) (string, error) {
 	return m.unit + "_" + version + "_" + goarch + ".deb", nil
 }
 
+// Apply runs dpkg with debconf's noninteractive frontend: an unattended
+// update must never stop at a package question.
 func (m debMethod) Apply(ctx context.Context, path string) error {
-	_, err := m.run(ctx, "dpkg", "-i", path)
+	_, err := m.run(ctx, "env", "DEBIAN_FRONTEND=noninteractive", "dpkg", "-i", path)
 	return err
 }
 

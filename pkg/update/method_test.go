@@ -175,3 +175,24 @@ func TestSystemdStartClearsTheStartLimit(t *testing.T) {
 		t.Fatalf("Start ran %v; want %v", calls, want)
 	}
 }
+
+// An unattended update must never stop at a debconf question.
+func TestDebInstallIsNoninteractive(t *testing.T) {
+	var calls []string
+	run := func(_ context.Context, name string, args ...string) ([]byte, error) {
+		calls = append(calls, name+" "+strings.Join(args, " "))
+		return nil, nil
+	}
+	m, err := update.Detect(t.Context(), run, widget, "linux", "/usr/bin/widget")
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls = nil
+	if err = m.Apply(t.Context(), "/tmp/w.deb"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"env DEBIAN_FRONTEND=noninteractive dpkg -i /tmp/w.deb"}
+	if !slices.Equal(calls, want) {
+		t.Fatalf("Apply ran %v; want %v", calls, want)
+	}
+}

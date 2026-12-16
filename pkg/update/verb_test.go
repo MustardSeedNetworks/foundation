@@ -117,3 +117,22 @@ func TestSaveNeverWritesThroughALeftoverTempFile(t *testing.T) {
 		t.Fatalf("the linked file = %q, %v; want it untouched", got, err)
 	}
 }
+
+// A settings file the verb cannot read still consumes the request, so a
+// trigger watching for the request cannot loop.
+func TestDueTakesTheRequestEvenWhenSettingsAreBad(t *testing.T) {
+	dir := t.TempDir()
+	if err := update.SaveRequest(dir, update.Request{RequestedAt: time.Now(), By: "admin"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, update.SettingsName), []byte("not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, _, dropped, err := update.Due(dir)
+	if err == nil || got != update.TriggerNone || !dropped {
+		t.Fatalf("Due with bad settings = %q, dropped %v, %v; want an error, nothing due, request dropped", got, dropped, err)
+	}
+	if pending, err := update.PendingRequest(dir); err != nil || pending {
+		t.Fatalf("PendingRequest = %v, %v; want the request taken", pending, err)
+	}
+}

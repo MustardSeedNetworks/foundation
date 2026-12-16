@@ -3,6 +3,7 @@
 package update_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,7 +29,7 @@ func TestSaveSettingsRoundTrips(t *testing.T) {
 	for _, want := range []update.Settings{
 		{Check: true, Automatic: true, Source: "/srv/widget-releases"},
 		{Check: true, Source: "https://mirror.example/widget"},
-		{Automatic: true},
+		{Check: true, Automatic: true},
 		{},
 	} {
 		if err := update.SaveSettings(dir, want); err != nil {
@@ -107,5 +108,18 @@ func writeFile(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Installing automatically while checking is off is refused on both sides:
+// the writer will not save it and the verb will not act on it.
+func TestAutomaticNeedsCheck(t *testing.T) {
+	dir := t.TempDir()
+	if err := update.SaveSettings(dir, update.Settings{Automatic: true}); !errors.Is(err, update.ErrAutomaticWithoutCheck) {
+		t.Fatalf("SaveSettings(automatic only) = %v; want ErrAutomaticWithoutCheck", err)
+	}
+	writeFile(t, filepath.Join(dir, update.SettingsName), `{"check":false,"automatic":true}`)
+	if got, err := update.LoadSettings(dir); !errors.Is(err, update.ErrAutomaticWithoutCheck) || got.CallsOut() {
+		t.Fatalf("LoadSettings(automatic only) = %+v, %v; want refused and off", got, err)
 	}
 }

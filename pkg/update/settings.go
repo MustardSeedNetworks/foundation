@@ -61,8 +61,22 @@ func (s Settings) SourceSpec() string {
 	return s.Source
 }
 
+// ErrAutomaticWithoutCheck reports settings that would install updates the
+// operator has not let the product look for.
+var ErrAutomaticWithoutCheck = errors.New("automatic install needs update checking on")
+
+// Validate refuses the one combination that makes no sense: installing
+// automatically while checking is off.
+func (s Settings) Validate() error {
+	if s.Automatic && !s.Check {
+		return ErrAutomaticWithoutCheck
+	}
+	return nil
+}
+
 // CallsOut reports whether the settings allow any update traffic at all.
-func (s Settings) CallsOut() bool { return s.Check || s.Automatic }
+// Automatic install needs checking (Validate), so checking alone decides.
+func (s Settings) CallsOut() bool { return s.Check }
 
 // LoadSettings reads the opt-in from dataDir. A missing file is the default.
 func LoadSettings(dataDir string) (Settings, error) {
@@ -71,11 +85,17 @@ func LoadSettings(dataDir string) (Settings, error) {
 	if err != nil || !found {
 		return Settings{}, err
 	}
+	if err = settings.Validate(); err != nil {
+		return Settings{}, fmt.Errorf("%s: %w", filepath.Join(dataDir, SettingsName), err)
+	}
 	return settings, nil
 }
 
 // SaveSettings replaces the opt-in in dataDir atomically.
 func SaveSettings(dataDir string, settings Settings) error {
+	if err := settings.Validate(); err != nil {
+		return err
+	}
 	return writeFile(dataDir, SettingsName, settings)
 }
 
