@@ -28,7 +28,6 @@ const (
 	csrfPerSessionTokenLength    = 32
 	csrfPerSessionTokenExpiry    = 24 * time.Hour
 	csrfPerSessionCleanupSeconds = 5 * 60 // 5 minutes between cleanup sweeps
-	csrfHeaderName               = "X-Csrf-Token"
 	// csrfLoopbackSessionKey is the synthetic session key for the
 	// no-token bypass path (loopback / auth-disabled dev mode). All
 	// bypass requests share one CSRF token under this key, which
@@ -36,6 +35,10 @@ const (
 	// while keeping authenticated requests on per-bearer keys.
 	csrfLoopbackSessionKey = "_loopback_bypass"
 )
+
+// HeaderName is the request header a client sends its CSRF token in. CORS
+// preflights must admit it for a cross-origin page to send it at all.
+const HeaderName = "X-Csrf-Token"
 
 // CSRF validation errors. Exported so a consumer's own middleware can
 // distinguish the failure modes (via errors.Is) and render a distinct

@@ -5,44 +5,50 @@ components:
     schemas:
         Error:
             properties:
+                code:
+                    enum:
+                        - address_conflict
+                        - config_invalid
+                        - conflict
+                        - interface_down
+                        - interface_not_approved
+                        - interface_not_found
+                        - internal
+                        - invalid_input
+                        - not_found
+                        - permission_denied
+                        - precondition
+                        - rate_limited
+                        - session_conflict
+                        - unauthenticated
+                        - unavailable
+                        - unreachable
+                    type: string
                 details:
                     items:
                         properties:
-                            code:
-                                type: string
-                            column:
-                                type: integer
                             field:
                                 type: string
-                            issue:
-                                type: string
-                            line:
-                                type: integer
-                            value:
+                            reason:
                                 type: string
                         required:
-                            - issue
+                            - reason
                         type: object
                     type: array
-                error:
+                field:
+                    type: string
+                hint:
                     type: string
                 message:
                     type: string
-                method:
-                    type: string
-                path:
-                    type: string
                 requestId:
                     type: string
-                timestamp:
-                    format: date-time
-                    type: string
+                retryAfter:
+                    type: integer
             required:
-                - error
+                - code
                 - message
-                - timestamp
-                - path
-                - method
+                - requestId
             type: object
     securitySchemes:
         BearerAuth:

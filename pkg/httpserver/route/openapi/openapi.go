@@ -44,12 +44,6 @@ type Options struct {
 	// Header is written verbatim before the document: the "generated, do not
 	// edit" comment naming the product's generator. Each line needs its "#".
 	Header string
-
-	// ErrorSchema is the product's error envelope as a schema object. It is
-	// published as components.schemas.Error, which every generated error
-	// response references. Reflect it from the Go type in the product, so the
-	// document cannot describe fields the daemon never sends.
-	ErrorSchema map[string]any
 }
 
 // pathItem is one OpenAPI path object: lower-cased method names mapping to
@@ -82,9 +76,6 @@ type operationSource struct {
 
 // Generate renders the document from the source and the registry's policies.
 func Generate(source []byte, routes []route.Policy, opts Options) ([]byte, error) {
-	if opts.ErrorSchema == nil {
-		return nil, errors.New("openapi: Options.ErrorSchema is required")
-	}
 	var src sourceDoc
 	dec := yaml.NewDecoder(strings.NewReader(string(source)))
 	dec.KnownFields(true)
@@ -114,7 +105,7 @@ func Generate(source []byte, routes []route.Policy, opts Options) ([]byte, error
 		schemas = map[string]any{}
 		components["schemas"] = schemas
 	}
-	schemas["Error"] = opts.ErrorSchema
+	schemas["Error"] = errorSchema()
 
 	body, err := yaml.Marshal(doc)
 	if err != nil {
