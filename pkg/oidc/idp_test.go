@@ -48,6 +48,8 @@ type authorization struct {
 	nonce     string
 	challenge string
 	method    string
+	prompt    string
+	maxAge    string
 }
 
 func newTestIdP(t *testing.T) *testIdP {
@@ -124,6 +126,8 @@ func (idp *testIdP) authorize(authURL string) (code, state string) {
 		nonce:     q.Get("nonce"),
 		challenge: q.Get("code_challenge"),
 		method:    q.Get("code_challenge_method"),
+		prompt:    q.Get("prompt"),
+		maxAge:    q.Get("max_age"),
 	}
 	idp.mu.Unlock()
 	return code, q.Get("state")
