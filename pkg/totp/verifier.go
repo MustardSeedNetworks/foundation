@@ -40,8 +40,13 @@ func NewVerifier(now func() time.Time) *Verifier {
 
 // Verify checks code against secret. A code from a step already accepted for
 // this secret, or an earlier one, is refused with [ErrInvalidCode], like a
-// wrong one. Other secrets' codes never affect it.
+// wrong one. Other secrets' codes never affect it. An empty secret is
+// [ErrNotEnrolled]: it would otherwise be an empty HMAC key whose codes anyone
+// can compute.
 func (v *Verifier) Verify(secret, code string) error {
+	if secret == "" {
+		return ErrNotEnrolled
+	}
 	now := v.now()
 	step, ok := verify(secret, code, now)
 	if !ok {
