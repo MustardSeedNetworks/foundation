@@ -44,6 +44,9 @@ func TestHardwareScan(t *testing.T) {
 		t.Logf("triggered scan finished in %s", time.Since(start).Round(time.Millisecond))
 	case errors.Is(err, os.ErrPermission):
 		t.Logf("trigger refused without CAP_NET_ADMIN (%v); reading the last results", err)
+		if os.Getenv("NL80211_TEST_AWAIT") != "" {
+			awaitOtherScan(ctx, t, c, ifi.Index)
+		}
 	default:
 		t.Fatalf("TriggerScan: %v", err)
 	}
@@ -74,6 +77,24 @@ func TestHardwareScan(t *testing.T) {
 		t.Errorf("%d BSS marked associated, want at most 1", associated)
 	}
 	t.Logf("%d BSS on %s (index %d, wiphy %d), %d associated", len(table), ifi.Name, ifi.Index, ifi.Wiphy, associated)
+}
+
+// awaitOtherScan waits, unprivileged, for a scan something else triggers on
+// the interface (NL80211_TEST_AWAIT set; run `nmcli device wifi rescan`
+// meanwhile), which exercises the subscription and notification filter a
+// root run would.
+func awaitOtherScan(ctx context.Context, t *testing.T, c *Client, ifindex uint32) {
+	t.Helper()
+	listener, err := c.subscribe()
+	if err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+	defer func() { _ = listener.Close() }()
+	start := time.Now()
+	if err := waitForScan(ctx, listener, ifindex); err != nil {
+		t.Fatalf("waitForScan: %v", err)
+	}
+	t.Logf("another process's scan finished after %s", time.Since(start).Round(time.Millisecond))
 }
 
 func findInterface(ctx context.Context, t *testing.T, c *Client, name string) Interface {
