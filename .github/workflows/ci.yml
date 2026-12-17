@@ -337,6 +337,13 @@ jobs:
       - name: File-size gate (baseline-ratchet)
         run: ./scripts/check-file-size.sh
 
+      # Output escaping is a fleet security invariant; the gate lives once in
+      # .github (G-42), and ci-conformance requires every repo to run it.
+      - name: Shared repo checks
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@930db53e51713d3ec308d2396f5a2d9675bb77b6 # v1.19.2
+        with:
+          checks: output-escaping
+
   # Always runs. A secret can land in any file, including docs, and gitleaks
   # scans history rather than the diff the path filter sees.
   security:
@@ -377,7 +384,7 @@ jobs:
     name: License Compliance
     needs: [changes]
     if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.ci_infra == 'true'
-    uses: MustardSeedNetworks/.github/.github/workflows/license-check.yml@93f1ca1db99dbb42a2f9eca04894db801b4fc55f # v1.16.1
+    uses: MustardSeedNetworks/.github/.github/workflows/license-check.yml@930db53e51713d3ec308d2396f5a2d9675bb77b6 # v1.19.2
     permissions:
       contents: read
 
@@ -386,7 +393,7 @@ jobs:
   dependency-review:
     name: Dependency Review
     if: github.event_name == 'pull_request'
-    uses: MustardSeedNetworks/.github/.github/workflows/dependency-review.yml@93f1ca1db99dbb42a2f9eca04894db801b4fc55f # v1.16.1
+    uses: MustardSeedNetworks/.github/.github/workflows/dependency-review.yml@930db53e51713d3ec308d2396f5a2d9675bb77b6 # v1.19.2
     permissions:
       contents: read
       # Only to post the findings comment when it fails.
@@ -399,7 +406,7 @@ jobs:
   # severity, several of which encode deliberate decisions.
   codeql-alert-gate:
     name: CodeQL Alert Gate
-    uses: MustardSeedNetworks/.github/.github/workflows/codeql-alert-gate.yml@93f1ca1db99dbb42a2f9eca04894db801b4fc55f # v1.16.1
+    uses: MustardSeedNetworks/.github/.github/workflows/codeql-alert-gate.yml@930db53e51713d3ec308d2396f5a2d9675bb77b6 # v1.19.2
     permissions:
       security-events: read
 
@@ -433,7 +440,7 @@ jobs:
 
   ci-conformance:
     name: CI Conformance
-    uses: MustardSeedNetworks/.github/.github/workflows/ci-conformance.yml@93f1ca1db99dbb42a2f9eca04894db801b4fc55f # v1.16.1
+    uses: MustardSeedNetworks/.github/.github/workflows/ci-conformance.yml@930db53e51713d3ec308d2396f5a2d9675bb77b6 # v1.19.2
     permissions:
       contents: read
       id-token: write
