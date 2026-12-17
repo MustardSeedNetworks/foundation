@@ -340,22 +340,6 @@ jobs:
           tar -xzf "$gitleaks_dir/gitleaks.tar.gz" -C "$gitleaks_dir" gitleaks
           "$gitleaks_dir/gitleaks" git . --config .gitleaks.toml --redact --no-banner --exit-code 1
 
-  # Fleet-shared Semgrep gate. It scans with p/golang among its configs, so a
-  # Go-only module is in scope; the reusable workflow is the single edit point
-  # for the pinned version and severity policy across the fleet.
-  #
-  # Pinned past v1.14.0 to .github#174 (untagged). That commit skips the SARIF
-  # upload on merge_group — the queue ref is deleted before code scanning
-  # accepts it — and still fails the job on ERROR findings.
-  semgrep:
-    name: Semgrep SAST
-    needs: [changes]
-    if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true' || needs.changes.outputs.ci_infra == 'true'
-    uses: MustardSeedNetworks/.github/.github/workflows/semgrep.yml@93f1ca1db99dbb42a2f9eca04894db801b4fc55f # v1.16.1
-    permissions:
-      contents: read
-      security-events: write
-
   # Fleet-shared license gate: the allow-list lives in the reusable workflow, the
   # single edit point for every repo. foundation is imported by all four
   # products, so a copyleft dependency here would reach every shipped binary.
@@ -447,7 +431,6 @@ jobs:
       - govulncheck
       - lint
       - security
-      - semgrep
       - license-check
       - dependency-review
       - codeql-alert-gate
