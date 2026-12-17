@@ -24,6 +24,14 @@
       "initial-version": "0.1.0",
       "bump-minor-pre-major": true,
       "changelog-path": "CHANGELOG.md"
+    },
+    "ui/shared": {
+      "release-type": "node",
+      "component": "ui-shared",
+      "include-component-in-tag": true,
+      "initial-version": "0.1.0",
+      "bump-minor-pre-major": true,
+      "changelog-path": "CHANGELOG.md"
     }
   },
   "changelog-sections": [
