@@ -70,6 +70,16 @@ file, the exact command for the daemon's platform (`sudo cat`, `sudo -u
 where to run it (`shell`). `isHostStep` validates it. The page copy stays in the
 product.
 
+## First-run setup and recovery
+
+`@mustardseednetworks/auth-ui/firstrun` is the wire contract every product
+serves: `SetupStatus` (`GET /api/v1/setup/status`), `SetupCompleteRequest`
+(`POST /api/v1/setup/complete`: `code`, `username`, `password`),
+`RecoveryStatus` (`GET /api/v1/recovery/status`) and `RecoveryCompleteRequest`
+(`POST /api/v1/recovery/complete`: `token`, `password`). They mirror foundation
+`setupcode.Status` / `CompleteRequest` and `recovery.Status` /
+`CompleteRequest`; `isSetupStatus` and `isRecoveryStatus` validate a response.
+
 ## Validation
 
 Use the repository's pinned Node/npm versions, then run from this directory:
