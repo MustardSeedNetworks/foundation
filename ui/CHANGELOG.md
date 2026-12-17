@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.8.2...auth-ui-v0.9.0) (2026-12-17)
+
+
+### Features
+
+* **setupcode,recovery:** one first-run and recovery wire contract ([#479](https://github.com/MustardSeedNetworks/foundation/issues/479)) ([fb77c6d](https://github.com/MustardSeedNetworks/foundation/commit/fb77c6dc7fa8271867e26cbd33c1e8555ae3c4a1))
+
 ## [0.8.2](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.8.1...auth-ui-v0.8.2) (2026-12-17)
 
 

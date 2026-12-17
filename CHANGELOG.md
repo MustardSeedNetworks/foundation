@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.56.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.55.0...v0.56.0) (2026-12-17)
+
+
+### Features
+
+* **setupcode,recovery:** one first-run and recovery wire contract ([#479](https://github.com/MustardSeedNetworks/foundation/issues/479)) ([fb77c6d](https://github.com/MustardSeedNetworks/foundation/commit/fb77c6dc7fa8271867e26cbd33c1e8555ae3c4a1))
+
+
+### Continuous Integration
+
+* drop Semgrep and document the same-day release override ([#476](https://github.com/MustardSeedNetworks/foundation/issues/476)) ([1cacdd0](https://github.com/MustardSeedNetworks/foundation/commit/1cacdd0ddb1139e2ade9c5c38dc916b805e9ce80)), closes [#475](https://github.com/MustardSeedNetworks/foundation/issues/475)
+
 ## [0.55.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.54.0...v0.55.0) (2026-12-17)
 
 
