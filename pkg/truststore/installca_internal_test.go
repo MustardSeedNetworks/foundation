@@ -43,7 +43,7 @@ func writeServerCert(t *testing.T, dir string, notAfter time.Time) *x509.Certifi
 		NotBefore:             fixedNow.Add(-time.Hour),
 		NotAfter:              notAfter,
 		DNSNames:              []string{"localhost", "seed.local"},
-		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1")},
+		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1"), net.IPv6loopback},
 		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		BasicConstraintsValid: true,

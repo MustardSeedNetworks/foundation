@@ -53,6 +53,71 @@ func TestSelfSignedCertificateCoversLoopbackAndTheRequestedNames(t *testing.T) {
 	}
 }
 
+// A daemon bound to one specific address publishes https://<addr>:<port>, so
+// the certificate must cover that address too (foundation#97), and the name
+// constraints must permit it or the certificate fails its own chain.
+func TestSelfSignedCertificateCoversARequestedAddress(t *testing.T) {
+	cert, err := httpserver.SelfSignedCertificate(httpserver.CertOptions{
+		IPAddresses: []net.IP{net.ParseIP("192.0.2.10"), net.ParseIP("2001:db8::10"), net.ParseIP("127.0.0.1")},
+	})
+	if err != nil {
+		t.Fatalf("SelfSignedCertificate: %v", err)
+	}
+	parsed := leaf(t, cert)
+	pool := x509.NewCertPool()
+	pool.AddCert(parsed)
+	for _, name := range []string{"localhost", "127.0.0.1", "::1", "192.0.2.10", "2001:db8::10"} {
+		if _, verifyErr := parsed.Verify(x509.VerifyOptions{DNSName: name, Roots: pool}); verifyErr != nil {
+			t.Errorf("certificate does not verify for %q: %v", name, verifyErr)
+		}
+	}
+	if len(parsed.IPAddresses) != 4 {
+		t.Errorf("IP SANs = %v; want loopback and the two requested, each once", parsed.IPAddresses)
+	}
+}
+
+func TestSelfSignedCertificateRefusesAnAddressThatIsNotAServer(t *testing.T) {
+	for _, ip := range []net.IP{net.IPv4zero, net.IPv6unspecified, net.ParseIP("224.0.0.1"), nil, {1, 2, 3}} {
+		opts := httpserver.CertOptions{IPAddresses: []net.IP{ip}}
+		if _, err := httpserver.SelfSignedCertificate(opts); err == nil {
+			t.Errorf("SelfSignedCertificate accepted %v", []byte(ip))
+		}
+		dir := t.TempDir()
+		if _, err := httpserver.EnsureCertificate(nil, filepath.Join(dir, "server.crt"), filepath.Join(dir, "server.key"), opts); err == nil {
+			t.Errorf("EnsureCertificate accepted %v", []byte(ip))
+		}
+	}
+}
+
+// Changing the bind address replaces the certificate once; starting again on
+// the same address reuses it rather than regenerating on every start.
+func TestEnsureCertificateFollowsTheBindAddress(t *testing.T) {
+	dir := t.TempDir()
+	certPath := filepath.Join(dir, "server.crt")
+	keyPath := filepath.Join(dir, "server.key")
+	ensure := func(opts httpserver.CertOptions) *x509.Certificate {
+		t.Helper()
+		cert, err := httpserver.EnsureCertificate(nil, certPath, keyPath, opts)
+		if err != nil {
+			t.Fatalf("EnsureCertificate: %v", err)
+		}
+		return leaf(t, cert)
+	}
+	bound := httpserver.CertOptions{IPAddresses: []net.IP{net.ParseIP("192.0.2.10")}}
+
+	loopbackOnly := ensure(httpserver.CertOptions{})
+	replaced := ensure(bound)
+	if loopbackOnly.SerialNumber.Cmp(replaced.SerialNumber) == 0 {
+		t.Fatal("EnsureCertificate reused a certificate that does not cover the bind address")
+	}
+	if verifyErr := replaced.VerifyHostname("192.0.2.10"); verifyErr != nil {
+		t.Errorf("replacement does not cover the bind address: %v", verifyErr)
+	}
+	if again := ensure(bound); again.SerialNumber.Cmp(replaced.SerialNumber) != 0 {
+		t.Error("EnsureCertificate regenerated a certificate that covers the bind address")
+	}
+}
+
 // An operator installs this certificate in a trust store, so it has to be one:
 // a leaf that is not a CA cannot be an anchor and the warning never goes away.
 func TestSelfSignedCertificateIsInstallableAsATrustAnchor(t *testing.T) {
