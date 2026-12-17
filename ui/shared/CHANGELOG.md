@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.1.0 (2026-12-17)
+
+
+### Features
+
+* **ui-shared:** ship the shared page components as a package ([#482](https://github.com/MustardSeedNetworks/foundation/issues/482)) ([7bd77da](https://github.com/MustardSeedNetworks/foundation/commit/7bd77da807d0becb44374a81c0aa29744258d932)), closes [#481](https://github.com/MustardSeedNetworks/foundation/issues/481)
+
+
+### Miscellaneous
+
+* **deps:** lock file maintenance ([#119](https://github.com/MustardSeedNetworks/foundation/issues/119)) ([4512dad](https://github.com/MustardSeedNetworks/foundation/commit/4512dad90aced8ec55717ee3c7d96cfc0726cf32))
+* **deps:** lock file maintenance ([#133](https://github.com/MustardSeedNetworks/foundation/issues/133)) ([4a2efa9](https://github.com/MustardSeedNetworks/foundation/commit/4a2efa950135d3a95a468e8e1739509b296c2c52))
+* **deps:** lock file maintenance ([#193](https://github.com/MustardSeedNetworks/foundation/issues/193)) ([7fe92eb](https://github.com/MustardSeedNetworks/foundation/commit/7fe92ebdaed2c1827016d0e6c504430b3ffbe5b1))
