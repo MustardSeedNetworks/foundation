@@ -33,3 +33,21 @@ pre-commit install        # installs the pre-commit and pre-push hooks
 
 `pre-commit install` refuses to run when a global `core.hooksPath` is set. In that case the global hook
 must call `pre-commit hook-impl` for this config itself.
+
+## Releases
+
+release-please opens the release PR and arms it at most once a day: only
+when the latest release is at least 20 hours old. Until then the PR keeps
+accumulating merged changes.
+
+To ship a security fix sooner, merge the release PR by hand once its checks
+are green:
+
+```bash
+pr=$(gh pr list --head release-please--branches--main \
+  --json number --jq '.[0].number')
+gh pr merge --squash --auto "$pr"
+```
+
+To hold a release, label the release PR `release: hold`; the daily arm step
+then leaves it alone.
