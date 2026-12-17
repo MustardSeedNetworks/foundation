@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.55.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.54.0...v0.55.0) (2026-12-17)
+
+
+### Features
+
+* **dot11:** shared radiotap, 802.11 frame and element decode (F-38 part 1) ([#469](https://github.com/MustardSeedNetworks/foundation/issues/469)) ([ee4cd15](https://github.com/MustardSeedNetworks/foundation/commit/ee4cd15ec8899e6f9c8955430504e85810665cd4))
+* **httpserver:** cover a specific bind address in the self-signed certificate ([#473](https://github.com/MustardSeedNetworks/foundation/issues/473)) ([0974aac](https://github.com/MustardSeedNetworks/foundation/commit/0974aac50a5b6aaf3aed957248b97e60e36a365c))
+* **nl80211:** shared Linux Wi-Fi scan over nl80211 (F-38 part 2) ([#471](https://github.com/MustardSeedNetworks/foundation/issues/471)) ([c532d7f](https://github.com/MustardSeedNetworks/foundation/commit/c532d7fd8c1a377ea6293bac386913674a20600b))
+
+
+### Bug Fixes
+
+* **passkey:** exclude enrolled credentials when registration begins ([#472](https://github.com/MustardSeedNetworks/foundation/issues/472)) ([0600eb2](https://github.com/MustardSeedNetworks/foundation/commit/0600eb28ecb50ab6b100b341292cbb90d8e377db))
+
+
+### Miscellaneous
+
+* **deps:** update crazy-max/ghaction-github-labeler to v7 ([#474](https://github.com/MustardSeedNetworks/foundation/issues/474)) ([35c7b11](https://github.com/MustardSeedNetworks/foundation/commit/35c7b11a5c3ba94c22655c4e15964c0496dad69e))
+
 ## [0.54.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.53.0...v0.54.0) (2026-12-16)
 
 
