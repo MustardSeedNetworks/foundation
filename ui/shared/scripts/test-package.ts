@@ -1,10 +1,21 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const NAME = '@mustardseednetworks/ui-shared';
+// The React Compiler skips these, in the package as in a product compiling
+// them in-tree, because each reads a ref during render.
+const COMPILER_BAILOUTS = ['DataTable.js', 'Modal.js', 'RightDrawer.js', 'Tooltip.js'];
 const consumer = mkdtempSync(join(tmpdir(), 'foundation-ui-shared-consumer-'));
 const npmCli = process.env.npm_execpath;
 assert(npmCli, 'Run this check with npm run test:package');
@@ -138,6 +149,20 @@ if (!theme.includes('--color-surface-base')) throw new Error('Invalid theme expo
     readFileSync(join(consumer, `node_modules/${NAME}/LICENSE`)),
     readFileSync(new URL('../../../LICENSE', import.meta.url)),
   );
+  // A product never compiles node_modules, so every React module must ship
+  // already compiled or it loses the memoisation the in-tree copies had.
+  const installed = join(consumer, `node_modules/${NAME}/dist`);
+  const shipped = readdirSync(installed);
+  assert.deepEqual(
+    shipped.filter((file) => file.endsWith('.jsx')),
+    [],
+  );
+  const uncompiled = shipped.filter((file) => {
+    if (!file.endsWith('.js')) return false;
+    const code = readFileSync(join(installed, file), 'utf8');
+    return /from "react(?:\/jsx-runtime)?"/.test(code) && !code.includes('react/compiler-runtime');
+  });
+  assert.deepEqual(uncompiled.sort(), COMPILER_BAILOUTS);
   execFileSync(
     process.execPath,
     [
