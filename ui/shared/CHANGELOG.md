@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/MustardSeedNetworks/foundation/compare/ui-shared-v0.1.0...ui-shared-v0.1.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **ui-shared:** ship dist compiled by the React Compiler ([#485](https://github.com/MustardSeedNetworks/foundation/issues/485)) ([0a9a234](https://github.com/MustardSeedNetworks/foundation/commit/0a9a2345dea5d2dd9e905967b1ed68c14f3d44f8)), closes [#484](https://github.com/MustardSeedNetworks/foundation/issues/484)
+
 ## 0.1.0 (2026-12-17)
 
 
