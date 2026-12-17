@@ -2,8 +2,13 @@ package setupcode
 
 import (
 	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 )
 
 func TestPendingStatus(t *testing.T) {
@@ -32,5 +37,25 @@ func TestClaimedStatusJSON(t *testing.T) {
 	}
 	if string(raw) != `{"needsSetup":false}` {
 		t.Fatalf("claimed status = %s", raw)
+	}
+}
+
+// A product that cannot write the code answers 503 and names the headless
+// claim with its own command; the cause stays in the log.
+func TestUnavailable(t *testing.T) {
+	t.Parallel()
+	cause := errors.New("open /var/lib/product/setup/setup-code: read-only file system")
+	got := Unavailable("product", cause)
+	if got.Code != apierr.Unavailable || got.Code.HTTPStatus() != http.StatusServiceUnavailable {
+		t.Fatalf("code = %q (HTTP %d), want unavailable (503)", got.Code, got.Code.HTTPStatus())
+	}
+	if !strings.Contains(got.Hint, "`product setup --generate-password`") {
+		t.Fatalf("hint = %q, want the headless setup command", got.Hint)
+	}
+	if !errors.Is(got, cause) {
+		t.Fatal("the cause is not kept for the log")
+	}
+	if strings.Contains(got.Message+got.Hint, "read-only") {
+		t.Fatal("the cause leaked into the response text")
 	}
 }

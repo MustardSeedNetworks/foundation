@@ -5,6 +5,7 @@ package setupcode
 import (
 	"time"
 
+	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
 	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
 )
 
@@ -37,4 +38,17 @@ func PendingStatus(issued Issued) Status {
 	step := securedir.ReadStep(issued.Path)
 	expires := issued.ExpiresAt.UTC()
 	return Status{NeedsSetup: true, DefaultUsername: DefaultUsername, SetupCodeStep: &step, ExpiresAt: &expires}
+}
+
+// Unavailable is the answer to GET /api/v1/setup/status and POST
+// /api/v1/setup/complete while setup is pending but the product cannot write
+// its setup code: a 503 whose hint names the two ways out, fixing the cause the
+// log records or claiming the install headlessly, which needs no code. command
+// is the product's CLI name, such as "seed". cause is logged, never sent; nil
+// is allowed when the product logged it already.
+func Unavailable(command string, cause error) *apierr.Error {
+	return apierr.Wrap(cause, apierr.Unavailable,
+		"Setup is unavailable: the service could not write the one-time setup code.",
+		"The service log names why. Fix it and restart the service, or stop the service and claim "+
+			"the install from a shell on this host with `"+command+" setup --generate-password`.")
 }
