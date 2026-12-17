@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/go-webauthn/webauthn/protocol"
+	"github.com/go-webauthn/webauthn/webauthn"
 )
 
 func TestNewRejectsInvalidBoundary(t *testing.T) {
@@ -97,5 +98,28 @@ func assertVerifiedSession(t *testing.T, session *Session) {
 	}
 	if remaining := time.Until(session.data.Expires); remaining <= 0 || remaining > 5*time.Minute {
 		t.Fatalf("invalid ceremony expiry: %s", remaining)
+	}
+}
+
+type enrolledUser struct{ testUser }
+
+func (enrolledUser) WebAuthnCredentials() []webauthn.Credential {
+	return []webauthn.Credential{{ID: []byte("enrolled-one")}, {ID: []byte("enrolled-two")}}
+}
+
+func TestRegistrationExcludesEnrolledCredentials(t *testing.T) {
+	t.Parallel()
+	options, _, err := newTestService(t).BeginRegistration(enrolledUser{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	excluded := options.Response.CredentialExcludeList
+	if len(excluded) != 2 || string(excluded[0].CredentialID) != "enrolled-one" || string(excluded[1].CredentialID) != "enrolled-two" {
+		t.Fatalf("excludeCredentials = %+v, want both enrolled credentials", excluded)
+	}
+	for _, descriptor := range excluded {
+		if descriptor.Type != protocol.PublicKeyCredentialType {
+			t.Fatalf("excluded descriptor type = %q", descriptor.Type)
+		}
 	}
 }
