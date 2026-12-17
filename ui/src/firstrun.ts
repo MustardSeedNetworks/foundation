@@ -1,0 +1,78 @@
+// First-run setup and password recovery wire contract, the same in every
+// product (foundation setupcode.Status / CompleteRequest and recovery.Status /
+// CompleteRequest). Routes: GET /api/v1/setup/status, POST
+// /api/v1/setup/complete, GET /api/v1/recovery/status, POST
+// /api/v1/recovery/complete.
+
+import { type HostStep, isHostStep } from './hoststep.js';
+
+/** GET /api/v1/setup/status. A claimed install answers only `{ needsSetup: false }`. */
+export interface SetupStatus {
+  needsSetup: boolean;
+  /** The name the form starts with while setup is pending. */
+  defaultUsername?: string;
+  /** How an administrator on the host reads the one-time setup code. */
+  setupCodeStep?: HostStep;
+  /** RFC 3339 time the outstanding code stops working. */
+  expiresAt?: string;
+}
+
+/** POST /api/v1/setup/complete. */
+export interface SetupCompleteRequest {
+  code: string;
+  username: string;
+  password: string;
+}
+
+/** GET /api/v1/recovery/status. */
+export interface RecoveryStatus {
+  /** A recovery token is outstanding. */
+  active: boolean;
+  /** How to ask for a token: create the trigger file on the host. */
+  triggerStep?: HostStep;
+  /** How to read the outstanding token, while one is. */
+  tokenStep?: HostStep;
+  /** RFC 3339 time the outstanding token stops working. */
+  expiresAt?: string;
+}
+
+/** POST /api/v1/recovery/complete. */
+export interface RecoveryCompleteRequest {
+  token: string;
+  password: string;
+}
+
+function optional(value: unknown, check: (v: unknown) => boolean): boolean {
+  return value === undefined || check(value);
+}
+
+function isTime(value: unknown): boolean {
+  return typeof value === 'string' && !Number.isNaN(Date.parse(value));
+}
+
+/** Validates a setup status response. */
+export function isSetupStatus(value: unknown): value is SetupStatus {
+  if (typeof value !== 'object' || value === null) return false;
+  const { needsSetup, defaultUsername, setupCodeStep, expiresAt } = value as Record<
+    string,
+    unknown
+  >;
+  return (
+    typeof needsSetup === 'boolean' &&
+    optional(defaultUsername, (v) => typeof v === 'string') &&
+    optional(setupCodeStep, isHostStep) &&
+    optional(expiresAt, isTime)
+  );
+}
+
+/** Validates a recovery status response. */
+export function isRecoveryStatus(value: unknown): value is RecoveryStatus {
+  if (typeof value !== 'object' || value === null) return false;
+  const { active, triggerStep, tokenStep, expiresAt } = value as Record<string, unknown>;
+  return (
+    typeof active === 'boolean' &&
+    optional(triggerStep, isHostStep) &&
+    optional(tokenStep, isHostStep) &&
+    optional(expiresAt, isTime)
+  );
+}
