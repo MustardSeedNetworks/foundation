@@ -32,8 +32,12 @@ var ErrInvalidSession = errors.New("passkey: invalid ceremony session")
 
 // BeginRegistration requires a previously authenticated account with a stable,
 // opaque user handle. The HTTP adapter must enforce recent authentication.
+// The account's enrolled credentials go out as excludeCredentials, so an
+// authenticator that already holds one refuses instead of replacing it under a
+// new ID and leaving the stored record unable to sign in.
 func (s *Service) BeginRegistration(user webauthn.User) (*protocol.CredentialCreation, *Session, error) {
-	options, data, err := s.engine.BeginRegistration(user)
+	enrolled := webauthn.Credentials(user.WebAuthnCredentials()).CredentialDescriptors()
+	options, data, err := s.engine.BeginRegistration(user, webauthn.WithExclusions(enrolled))
 	if err != nil {
 		return nil, nil, err
 	}
