@@ -40,6 +40,12 @@ type CertOptions struct {
 	// IP SANs that are always present. Empty means "localhost".
 	DNSNames []string
 
+	// IPAddresses are addresses the certificate must cover beyond loopback:
+	// the specific address a daemon binds when it binds only one, which is
+	// then the address it publishes. Unspecified and multicast addresses are
+	// refused, since neither names a server.
+	IPAddresses []net.IP
+
 	// Dir tunes how the directories holding the certificate and key are
 	// secured. Services that run as a dedicated account add it to
 	// Dir.ExtraTrustedSIDs so replacing the directory's access control does
@@ -56,7 +62,7 @@ type CertOptions struct {
 // does with it) rather than clicking through a warning; a leaf that is not a
 // CA cannot be a trust anchor. Because trusting it hands its key the power to
 // vouch for names, it is constrained to vouch only for its own: critical name
-// constraints permit exactly its DNS and loopback SANs, and a path length of
+// constraints permit exactly its DNS and IP SANs, and a path length of
 // zero forbids it from signing another CA. Should the key ever leak, it can
 // impersonate this service and nothing else.
 func SelfSignedCertificate(opts CertOptions) (tls.Certificate, error) {
@@ -90,6 +96,10 @@ func SelfSignedCertificate(opts CertOptions) (tls.Certificate, error) {
 // install this one, and the log is the only place that can tell them why.
 // A nil logger logs nothing, as with [Bind].
 func EnsureCertificate(logger *slog.Logger, certPath, keyPath string, opts CertOptions) (tls.Certificate, error) {
+	ips, ipErr := ipAddresses(opts)
+	if ipErr != nil {
+		return tls.Certificate{}, ipErr
+	}
 	dirOpts, optsErr := certDirOptions(opts.Dir)
 	if optsErr != nil {
 		return tls.Certificate{}, optsErr
@@ -110,7 +120,7 @@ func EnsureCertificate(logger *slog.Logger, certPath, keyPath string, opts CertO
 
 	existing, reason := loadTrustedPair(certReal, keyReal, dirOpts)
 	if reason == "" {
-		if reason = certificateProblem(existing, opts); reason == "" {
+		if reason = certificateProblem(existing, opts, ips); reason == "" {
 			return existing, nil
 		}
 	}
@@ -229,9 +239,9 @@ func logGenerated(logger *slog.Logger, cert tls.Certificate, certPath, reason st
 }
 
 // certificateProblem reports why cert is no longer usable for opts — expired,
-// an unconstrained CA from before name constraints, or not covering a name
-// asked for or loopback — and "" when it still is.
-func certificateProblem(cert tls.Certificate, opts CertOptions) string {
+// an unconstrained CA from before name constraints, or not covering a name or
+// address asked for — and "" when it still is.
+func certificateProblem(cert tls.Certificate, opts CertOptions, ips []net.IP) string {
 	if len(cert.Certificate) == 0 {
 		return "no certificate in the file"
 	}
@@ -252,7 +262,7 @@ func certificateProblem(cert tls.Certificate, opts CertOptions) string {
 			return "does not cover " + name
 		}
 	}
-	for _, ip := range loopbackIPs() {
+	for _, ip := range ips {
 		if leaf.VerifyHostname(ip.String()) != nil {
 			return "does not cover " + ip.String()
 		}
@@ -281,10 +291,36 @@ func hostRanges(ips []net.IP) []*net.IPNet {
 }
 
 func loopbackIPs() []net.IP {
-	return []net.IP{net.IPv4(127, 0, 0, 1), net.IPv6loopback}
+	return []net.IP{net.IPv4(127, 0, 0, 1).To4(), net.IPv6loopback}
+}
+
+// ipAddresses is the loopback addresses followed by opts' own, each once and
+// in its shortest form, so the SANs and the name constraints built from them
+// match exactly.
+func ipAddresses(opts CertOptions) ([]net.IP, error) {
+	ips := loopbackIPs()
+	for _, ip := range opts.IPAddresses {
+		if v4 := ip.To4(); v4 != nil {
+			ip = v4
+		}
+		switch {
+		case len(ip) != net.IPv4len && len(ip) != net.IPv6len:
+			return nil, fmt.Errorf("certificate IP address %v is not an address", []byte(ip))
+		case ip.IsUnspecified() || ip.IsMulticast():
+			return nil, fmt.Errorf("certificate IP address %s does not name a server", ip)
+		}
+		if !slices.ContainsFunc(ips, ip.Equal) {
+			ips = append(ips, ip)
+		}
+	}
+	return ips, nil
 }
 
 func selfSignedPEM(opts CertOptions) (certPEM, keyPEM []byte, err error) {
+	ips, ipErr := ipAddresses(opts)
+	if ipErr != nil {
+		return nil, nil, ipErr
+	}
 	key, keyErr := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if keyErr != nil {
 		return nil, nil, fmt.Errorf("generate key: %w", keyErr)
@@ -313,11 +349,11 @@ func selfSignedPEM(opts CertOptions) (certPEM, keyPEM []byte, err error) {
 		IsCA:                  true,
 		MaxPathLenZero:        true,
 		DNSNames:              names(opts),
-		IPAddresses:           loopbackIPs(),
+		IPAddresses:           ips,
 
 		PermittedDNSDomainsCritical: true,
 		PermittedDNSDomains:         names(opts),
-		PermittedIPRanges:           hostRanges(loopbackIPs()),
+		PermittedIPRanges:           hostRanges(ips),
 	}
 
 	der, createErr := x509.CreateCertificate(rand.Reader, &template, &template, &key.PublicKey, key)

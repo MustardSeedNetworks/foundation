@@ -47,7 +47,7 @@ type CAOptions struct {
 	// Cert is how the product generates its certificate, the same
 	// httpserver.CertOptions its listener uses. install-ca trusts only exactly
 	// that certificate ([httpserver.CheckTrustAnchor]): its common name, this
-	// host's names, loopback, and the constrained CA shape.
+	// host's names and addresses, and the constrained CA shape.
 	Cert httpserver.CertOptions
 
 	// Record, when its Dir is set, keeps the certificate install-ca trusted.

@@ -66,8 +66,19 @@ func TestCheckTrustAnchor(t *testing.T) {
 		{"an extra SAN, unconstrained", mutate(func(c *x509.Certificate) {
 			c.DNSNames = append(slices.Clone(c.DNSNames), "bank.example")
 		}), false, false, ""},
-		{"a non-loopback IP SAN", mutate(func(c *x509.Certificate) {
+		{"a non-loopback IP SAN, unconstrained", mutate(func(c *x509.Certificate) {
 			c.IPAddresses = append(slices.Clone(c.IPAddresses), net.IPv4(10, 0, 0, 1))
+		}), false, false, ""},
+		{"a non-loopback IP SAN, constrained to match", mutate(func(c *x509.Certificate) {
+			c.IPAddresses = append(slices.Clone(c.IPAddresses), net.IPv4(10, 0, 0, 1))
+			c.PermittedIPRanges = append(slices.Clone(c.PermittedIPRanges), &net.IPNet{IP: net.IPv4(10, 0, 0, 1).To4(), Mask: net.CIDRMask(32, 32)})
+		}), true, false, "the shape holds, but this host did not ask for that address"},
+		{"generated for another bind address", generated(t, httpserver.CertOptions{
+			CommonName: "trellisd", DNSNames: opts.DNSNames, IPAddresses: []net.IP{net.IPv4(192, 0, 2, 10)},
+		}), true, false, "still the product's own for removal; not this host's to trust"},
+		{"no IPv6 loopback", mutate(func(c *x509.Certificate) {
+			c.IPAddresses = c.IPAddresses[:1:1]
+			c.PermittedIPRanges = c.PermittedIPRanges[:1:1]
 		}), false, false, ""},
 		{"a client-auth key usage", mutate(func(c *x509.Certificate) {
 			c.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth}
@@ -99,5 +110,15 @@ func TestCheckTrustAnchor(t *testing.T) {
 				t.Errorf("CheckTrustAnchor = %v, want ok=%v %s", err, tt.anchorOK, tt.why)
 			}
 		})
+	}
+}
+
+// A daemon that binds one specific address publishes that address, so the
+// certificate it generates for it is this host's own and install-ca trusts it.
+func TestCheckTrustAnchorAcceptsTheRequestedBindAddress(t *testing.T) {
+	t.Parallel()
+	opts := httpserver.CertOptions{CommonName: "stemd", IPAddresses: []net.IP{net.ParseIP("192.0.2.10"), net.ParseIP("2001:db8::10")}}
+	if err := httpserver.CheckTrustAnchor(generated(t, opts), opts); err != nil {
+		t.Fatalf("CheckTrustAnchor = %v; want the generated certificate trusted", err)
 	}
 }

@@ -7,6 +7,8 @@ import (
 	"encoding/asn1"
 	"errors"
 	"fmt"
+	"maps"
+	"net"
 	"slices"
 	"strings"
 )
@@ -34,9 +36,9 @@ var generatedExtensions = []asn1.ObjectIdentifier{
 // [SelfSignedCertificate] generates, whatever host it was generated on: an
 // X.509 v3 CA with valid basic constraints and a zero path length; critical
 // name constraints whose permitted DNS names are exactly its own DNS SANs
-// (non-empty) and whose permitted IP ranges are exactly the single-host
-// loopback ranges, with no excluded subtrees and no email or URI constraints;
-// loopback IP SANs only; key usage digital signature and cert sign; server
+// (non-empty) and whose permitted IP ranges are exactly the single-host ranges
+// of its own IP SANs, which include both loopback addresses, with no excluded
+// subtrees and no email or URI constraints; key usage digital signature and cert sign; server
 // authentication only; no extension outside the set it writes; and, when
 // commonName is not empty, that subject. Anything else wraps [ErrNotTrustable].
 //
@@ -63,10 +65,10 @@ func CheckSelfSignedShape(cert *x509.Certificate, commonName string) error {
 		return refuse("it has no critical name constraints")
 	case len(cert.PermittedDNSDomains) == 0 || !sameFold(cert.PermittedDNSDomains, cert.DNSNames):
 		return refuse("its permitted DNS names are not exactly its own names")
+	case !coversLoopback(cert):
+		return refuse("it does not name both loopback addresses")
 	case !sameRanges(cert):
-		return refuse("its permitted IP ranges are not exactly the loopback addresses")
-	case !loopbackOnly(cert):
-		return refuse("it names an address that is not loopback")
+		return refuse("its permitted IP ranges are not exactly its own addresses")
 	case len(cert.ExcludedDNSDomains)+len(cert.ExcludedIPRanges)+len(cert.ExcludedEmailAddresses)+
 		len(cert.ExcludedURIDomains)+len(cert.PermittedEmailAddresses)+len(cert.PermittedURIDomains)+
 		len(cert.EmailAddresses)+len(cert.URIs) > 0:
@@ -82,7 +84,8 @@ func CheckSelfSignedShape(cert *x509.Certificate, commonName string) error {
 
 // CheckTrustAnchor reports whether cert is exactly the CA [SelfSignedCertificate]
 // generates for opts on this host: its shape ([CheckSelfSignedShape]), opts'
-// common name, and DNS names equal to opts' names. It is the only certificate
+// common name, DNS names equal to opts' names, and IP addresses equal to
+// loopback plus opts' addresses. It is the only certificate
 // install-ca makes a trusted root; anything else, a leaf included, wraps
 // [ErrNotTrustable].
 func CheckTrustAnchor(cert *x509.Certificate, opts CertOptions) error {
@@ -96,6 +99,13 @@ func CheckTrustAnchor(cert *x509.Certificate, opts CertOptions) error {
 	if !sameFold(cert.DNSNames, names(opts)) {
 		return fmt.Errorf("%w: it names %s, not this host's %s", ErrNotTrustable,
 			strings.Join(cert.DNSNames, ", "), strings.Join(names(opts), ", "))
+	}
+	ips, err := ipAddresses(opts)
+	if err != nil {
+		return err
+	}
+	if !sameAddresses(cert.IPAddresses, ips) {
+		return fmt.Errorf("%w: it names addresses %v, not this host's %v", ErrNotTrustable, cert.IPAddresses, ips)
 	}
 	return nil
 }
@@ -115,35 +125,41 @@ func sameFold(a, b []string) bool {
 }
 
 // sameRanges reports whether cert's permitted IP ranges are exactly the
-// single-host loopback ranges [SelfSignedCertificate] writes.
+// single-host ranges of its own IP SANs, as [SelfSignedCertificate] writes.
 func sameRanges(cert *x509.Certificate) bool {
-	want := hostRanges(loopbackIPs())
-	if len(cert.PermittedIPRanges) != len(want) {
-		return false
-	}
-	key := func(ip, mask []byte) string { return string(ip) + "/" + string(mask) }
 	have := map[string]bool{}
 	for _, r := range cert.PermittedIPRanges {
 		ip := r.IP
-		if v4 := ip.To4(); v4 != nil && len(r.Mask) == 4 {
+		if v4 := ip.To4(); v4 != nil && len(r.Mask) == net.IPv4len {
 			ip = v4
 		}
-		have[key(ip, r.Mask)] = true
+		have[string(ip)+"/"+string(r.Mask)] = true
 	}
-	for _, r := range want {
-		if !have[key(r.IP, r.Mask)] {
+	want := map[string]bool{}
+	for _, r := range hostRanges(cert.IPAddresses) {
+		want[string(r.IP)+"/"+string(r.Mask)] = true
+	}
+	return len(cert.PermittedIPRanges) == len(have) && maps.Equal(have, want)
+}
+
+func coversLoopback(cert *x509.Certificate) bool {
+	for _, loopback := range loopbackIPs() {
+		if !slices.ContainsFunc(cert.IPAddresses, loopback.Equal) {
 			return false
 		}
 	}
 	return true
 }
 
-// loopbackOnly reports whether every IP SAN is a loopback address.
-func loopbackOnly(cert *x509.Certificate) bool {
-	for _, ip := range cert.IPAddresses {
-		if !ip.IsLoopback() {
-			return false
+// sameAddresses reports whether a and b hold the same addresses, ignoring
+// order, repetition and IPv4 encoding.
+func sameAddresses(a, b []net.IP) bool {
+	set := func(in []net.IP) map[string]bool {
+		out := map[string]bool{}
+		for _, ip := range in {
+			out[ip.To16().String()] = true
 		}
+		return out
 	}
-	return true
+	return maps.Equal(set(a), set(b))
 }
