@@ -337,6 +337,13 @@ jobs:
       - name: File-size gate (baseline-ratchet)
         run: ./scripts/check-file-size.sh
 
+      # Output escaping is a fleet security invariant; the gate lives once in
+      # .github (G-42), and ci-conformance requires every repo to run it.
+      - name: Shared repo checks
+        uses: MustardSeedNetworks/.github/.github/actions/repo-checks@930db53e51713d3ec308d2396f5a2d9675bb77b6 # v1.19.2
+        with:
+          checks: output-escaping
+
   # Always runs. A secret can land in any file, including docs, and gitleaks
   # scans history rather than the diff the path filter sees.
   security:
