@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.57.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.56.0...v0.57.0) (2026-12-17)
+
+
+### Features
+
+* **ui-shared:** ship the shared page components as a package ([#482](https://github.com/MustardSeedNetworks/foundation/issues/482)) ([7bd77da](https://github.com/MustardSeedNetworks/foundation/commit/7bd77da807d0becb44374a81c0aa29744258d932)), closes [#481](https://github.com/MustardSeedNetworks/foundation/issues/481)
+
 ## [0.56.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.55.0...v0.56.0) (2026-12-17)
 
 

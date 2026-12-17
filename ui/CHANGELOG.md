@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.9.0...auth-ui-v0.10.0) (2026-12-17)
+
+
+### Features
+
+* **ui-shared:** ship the shared page components as a package ([#482](https://github.com/MustardSeedNetworks/foundation/issues/482)) ([7bd77da](https://github.com/MustardSeedNetworks/foundation/commit/7bd77da807d0becb44374a81c0aa29744258d932)), closes [#481](https://github.com/MustardSeedNetworks/foundation/issues/481)
+
 ## [0.9.0](https://github.com/MustardSeedNetworks/foundation/compare/auth-ui-v0.8.2...auth-ui-v0.9.0) (2026-12-17)
 
 
