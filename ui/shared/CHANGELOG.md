@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/MustardSeedNetworks/roots/compare/ui-shared-v0.1.1...ui-shared-v0.2.0) (2026-12-18)
+
+
+### Features
+
+* rename the module to github.com/MustardSeedNetworks/roots ([#493](https://github.com/MustardSeedNetworks/roots/issues/493)) ([7b8cdb4](https://github.com/MustardSeedNetworks/roots/commit/7b8cdb4f978bb729725bdddc07819d42b4826cf3)), closes [#492](https://github.com/MustardSeedNetworks/roots/issues/492)
+
 ## [0.1.1](https://github.com/MustardSeedNetworks/foundation/compare/ui-shared-v0.1.0...ui-shared-v0.1.1) (2026-12-17)
 
 

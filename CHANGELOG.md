@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.59.0](https://github.com/MustardSeedNetworks/roots/compare/v0.58.0...v0.59.0) (2026-12-18)
+
+
+### Features
+
+* rename the module to github.com/MustardSeedNetworks/roots ([#493](https://github.com/MustardSeedNetworks/roots/issues/493)) ([7b8cdb4](https://github.com/MustardSeedNetworks/roots/commit/7b8cdb4f978bb729725bdddc07819d42b4826cf3)), closes [#492](https://github.com/MustardSeedNetworks/roots/issues/492)
+
 ## [0.58.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.57.1...v0.58.0) (2026-12-18)
 
 
