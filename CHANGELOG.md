@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.58.0](https://github.com/MustardSeedNetworks/foundation/compare/v0.57.1...v0.58.0) (2026-12-18)
+
+
+### Features
+
+* **setupcode:** shared 503 when the setup code cannot be written ([#487](https://github.com/MustardSeedNetworks/foundation/issues/487)) ([a3600aa](https://github.com/MustardSeedNetworks/foundation/commit/a3600aa2dc30dc513df30949a0e7d41ceb1235b1))
+
+
+### Continuous Integration
+
+* pin every .github ref to the v1.19.2 release ([#490](https://github.com/MustardSeedNetworks/foundation/issues/490)) ([ba1c435](https://github.com/MustardSeedNetworks/foundation/commit/ba1c435ae678606d78f4981f35e73ced249ac2b6))
+
+
+### Miscellaneous
+
+* **deps:** update mustardseednetworks/.github action to v1.19.4 ([#491](https://github.com/MustardSeedNetworks/foundation/issues/491)) ([6529e72](https://github.com/MustardSeedNetworks/foundation/commit/6529e7226ab079f6b26f5dda4c3b24dabb1f0bf3))
+
 ## [0.57.1](https://github.com/MustardSeedNetworks/foundation/compare/v0.57.0...v0.57.1) (2026-12-17)
 
 
