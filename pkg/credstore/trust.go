@@ -2,7 +2,7 @@
 
 package credstore
 
-import "github.com/MustardSeedNetworks/foundation/pkg/securedir"
+import "github.com/MustardSeedNetworks/roots/pkg/securedir"
 
 const sidLocalSystem = "S-1-5-18"
 

@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 )
 
 // certsDirName is the directory a product keeps its self-signed pair in when
@@ -58,7 +58,7 @@ const (
 // else, and the same for the parent. An operator who names a file with --cert
 // has chosen it and is not second-guessed.
 //
-// All the policy is input: foundation knows the mechanism and the file name
+// All the policy is input: roots knows the mechanism and the file name
 // ([DefaultCertFileName]), not which environment variable, install
 // directories or default a given product uses.
 type Locator struct {

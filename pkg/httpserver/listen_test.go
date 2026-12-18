@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
 )
 
 // serve starts an HTTPS server on the listener cfg produces and returns its
@@ -232,7 +232,7 @@ func TestListenUsesTheOperatorCertificateAndFailsLoudlyWhenItIsMissing(t *testin
 
 // The products get the certificate log line through Listen, not by calling
 // EnsureCertificate; without Config.Logger reaching it the fix in
-// foundation#76 would never show up in a product's journal.
+// roots#76 would never show up in a product's journal.
 func TestListenLogsTheCertificateItGenerates(t *testing.T) {
 	var buf bytes.Buffer
 	serve(t, httpserver.Config{

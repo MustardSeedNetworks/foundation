@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/redact"
+	"github.com/MustardSeedNetworks/roots/pkg/redact"
 )
 
 // Ported from niac's internal/support ScrubText tests, hardened after a

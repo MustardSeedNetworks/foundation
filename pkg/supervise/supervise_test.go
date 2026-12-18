@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/supervise"
+	"github.com/MustardSeedNetworks/roots/pkg/supervise"
 )
 
 // newTestLogger returns a logger writing JSON into buf, and buf. Debug is

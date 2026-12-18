@@ -14,7 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 )
 
 // chmod and mkdirMode take the mode as a parameter: these tests need loose

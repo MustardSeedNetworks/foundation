@@ -3,7 +3,7 @@
 #
 # check-route-policy.sh — every route goes through the shared registrar.
 #
-# github.com/MustardSeedNetworks/foundation/pkg/httpserver/route owns the
+# github.com/MustardSeedNetworks/roots/pkg/httpserver/route owns the
 # ServeMux and composes each route's policy (limiter, auth, method gate, CSRF,
 # feature, scope, body cap) in one order. A product that builds its own mux, or
 # registers on net/http's default one, has a route that skipped that
@@ -12,7 +12,7 @@
 #
 # Run it from the product's root, against the product's own pinned copy:
 #
-#   bash "$(go list -f '{{.Dir}}' github.com/MustardSeedNetworks/foundation/pkg/httpserver/route)/check-route-policy.sh" [dir ...]
+#   bash "$(go list -f '{{.Dir}}' github.com/MustardSeedNetworks/roots/pkg/httpserver/route)/check-route-policy.sh" [dir ...]
 #
 # (The module cache does not keep the executable bit, hence `bash`.) Each dir
 # defaults to internal/api and is searched recursively. Test files are exempt:
@@ -21,7 +21,7 @@
 # A registration is a new mux, anything on net/http's default mux, or a
 # Handle/HandleFunc whose first argument is a string literal (a mux pattern).
 # A bare `.Handle(` would also match slog.Handler.Handle, which registers
-# nothing (foundation#70).
+# nothing (roots#70).
 set -euo pipefail
 
 if [[ $# -eq 0 ]]; then

@@ -24,7 +24,7 @@ const hostUUIDWait = 5
 // getCPUSerial returns the hardware UUID, the value ioreg reports as
 // IOPlatformUUID. It is read with the gethostuuid system call rather than by
 // running ioreg: on macOS an exec from a daemon can wedge the child in
-// nw_settings_child_has_forked (seed#2530). The raw syscall keeps foundation
+// nw_settings_child_has_forked (seed#2530). The raw syscall keeps roots
 // free of cgo, which stem's darwin build does not enable.
 func getCPUSerial() (string, error) {
 	var id [16]byte

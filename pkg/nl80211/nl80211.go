@@ -6,7 +6,7 @@
 //
 // It reports what the kernel says, not what it means. A [BSS] carries the
 // raw signal in mBm, the capability field and the information elements
-// undecoded; [github.com/MustardSeedNetworks/foundation/pkg/dot11.ParseBSS]
+// undecoded; [github.com/MustardSeedNetworks/roots/pkg/dot11.ParseBSS]
 // reads the elements, and converting the signal, choosing between the probe
 // response and beacon elements, and classifying security stay with the
 // caller.

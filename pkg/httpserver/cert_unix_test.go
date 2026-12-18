@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
 )
 
 // The private key must not be world-readable: these run on shared dev boxes

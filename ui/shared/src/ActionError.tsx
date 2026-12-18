@@ -13,7 +13,7 @@
  * change.
  *
  * `ActionErrorValue` is structural so this file imports nothing from a product
- * or from foundation: a product's API error type (foundation's `ApiError`)
+ * or from roots: a product's API error type (roots' `ApiError`)
  * satisfies it as it is.
  *
  * Every visible string is a prop, already translated. A hint may wrap a command

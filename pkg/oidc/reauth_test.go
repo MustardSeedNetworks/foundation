@@ -9,7 +9,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/oidc"
+	"github.com/MustardSeedNetworks/roots/pkg/oidc"
 )
 
 func TestBeginReauth(t *testing.T) {

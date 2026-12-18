@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
 )
 
 // writePair writes a valid, unexpired pair into dir with plain os.WriteFile, the

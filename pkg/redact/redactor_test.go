@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/redact"
+	"github.com/MustardSeedNetworks/roots/pkg/redact"
 )
 
 func TestRedactorAddsNames(t *testing.T) {

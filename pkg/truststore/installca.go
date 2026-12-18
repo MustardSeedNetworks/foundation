@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
 )
 
 // installTimeout bounds the platform utilities (`security`,
@@ -25,7 +25,7 @@ import (
 const installTimeout = 30 * time.Second
 
 // CAOptions is everything a product tells install-ca. All of it is policy:
-// foundation supplies the mechanism.
+// roots supplies the mechanism.
 type CAOptions struct {
 	// Product is the lower-case product name ("seed"). It names the Linux
 	// anchor file and appears in messages and the sudo hint.
@@ -155,7 +155,7 @@ func installCA(ctx context.Context, w io.Writer, opts CAOptions, b backend, now 
 			What: fmt.Sprintf("refusing to trust %s", loc.CertPath),
 			Why: "install-ca trusts only the certificate " + opts.Product + " generates for this host, " +
 				"a CA limited to its own names, and this is not it: " + err.Error(),
-			Next: fmt.Sprintf("restart %s so it replaces the certificate (foundation v0.29.2 or later), then run install-ca again", opts.StartHint),
+			Next: fmt.Sprintf("restart %s so it replaces the certificate (roots v0.29.2 or later), then run install-ca again", opts.StartHint),
 			Err:  err,
 		}
 	}

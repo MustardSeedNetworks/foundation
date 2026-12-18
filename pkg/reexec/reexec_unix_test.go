@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/reexec"
+	"github.com/MustardSeedNetworks/roots/pkg/reexec"
 )
 
 // markerEnv names the directory where the helper's first run records its PID.

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/supportbundle"
+	"github.com/MustardSeedNetworks/roots/pkg/supportbundle"
 )
 
 func TestSwapAcrossSeveralDirectories(t *testing.T) {

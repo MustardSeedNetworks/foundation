@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"regexp"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/release"
+	"github.com/MustardSeedNetworks/roots/pkg/release"
 )
 
 // ReleaseWorkflow is the workflow every fleet release is built and signed by.

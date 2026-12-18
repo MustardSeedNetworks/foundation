@@ -3,9 +3,9 @@
 `@mustardseednetworks/topology-map` is the network map core every Mustard Seed
 Networks product draws from: devices as symbols, configured links solid,
 discovered links dashed, one device-type vocabulary. It is source-available
-under BUSL-1.1, the same posture as the rest of foundation. It ships as a
+under BUSL-1.1, the same posture as the rest of roots. It ships as a
 tarball attached to each `topology-map-vX.Y.Z` GitHub release and is never
-published to a registry. Its package version is independent of the Foundation
+published to a registry. Its package version is independent of the Roots
 Go module and of `@mustardseednetworks/auth-ui`.
 
 ## Entry points

@@ -16,7 +16,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/truststore"
+	"github.com/MustardSeedNetworks/roots/pkg/truststore"
 )
 
 func acceptAll(*x509.Certificate) error { return nil }

@@ -1,4 +1,4 @@
-// A step only an administrator on the daemon's host can take (foundation
+// A step only an administrator on the daemon's host can take (roots
 // securedir.HostStep): reading the 0600 setup code or a recovery token, or
 // creating the recovery trigger file. These stay terminal steps by design;
 // the page shows the file, the exact command for the daemon's platform and

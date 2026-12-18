@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/authlog"
+	"github.com/MustardSeedNetworks/roots/pkg/authlog"
 )
 
 func TestForbidden(t *testing.T) {

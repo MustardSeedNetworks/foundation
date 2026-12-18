@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/atomicfile"
+	"github.com/MustardSeedNetworks/roots/pkg/atomicfile"
 )
 
 func TestWriteFile(t *testing.T) {

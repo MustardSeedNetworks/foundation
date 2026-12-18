@@ -9,7 +9,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 )
 
 // TestErrorSchemaMatchesTheWire checks the schema against what apierr

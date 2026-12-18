@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/ifpolicy"
+	"github.com/MustardSeedNetworks/roots/pkg/ifpolicy"
 )
 
 // serveOnce listens at a temporary socket, serves one connection with

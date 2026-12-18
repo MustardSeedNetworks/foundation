@@ -9,7 +9,7 @@ modal in one product and a drawer in the others, a toggle with no visible track
 in dark mode. The owner's rule is that page bodies are fully harmonised, so each
 of these exists once, here.
 
-It is source-available under BUSL-1.1 like the rest of foundation. It ships as a
+It is source-available under BUSL-1.1 like the rest of roots. It ships as a
 tarball attached to each `ui-shared-vX.Y.Z` GitHub release and is never
 published to a registry. Its version is independent of the Go module, of
 `@mustardseednetworks/auth-ui` and of `@mustardseednetworks/topology-map`.
@@ -19,7 +19,7 @@ published to a registry. Its version is independent of the Go module, of
 Install the release tarball by URL; the lockfile pins its integrity:
 
 ```json
-"@mustardseednetworks/ui-shared": "https://github.com/MustardSeedNetworks/foundation/releases/download/ui-shared-vX.Y.Z/mustardseednetworks-ui-shared-X.Y.Z.tgz"
+"@mustardseednetworks/ui-shared": "https://github.com/MustardSeedNetworks/roots/releases/download/ui-shared-vX.Y.Z/mustardseednetworks-ui-shared-X.Y.Z.tgz"
 ```
 
 Import each component from its own entry point (the fleet's Biome config bans
@@ -49,7 +49,7 @@ under `@mustardseednetworks/ui-shared/test/*` also need `vitest` and
 `@testing-library/react`, which a product has as dev dependencies.
 
 The theme is documented in [`theme/README.md`](theme/README.md);
-`scripts/check-theme-contrast.py` measures it and runs in foundation CI.
+`scripts/check-theme-contrast.py` measures it and runs in roots CI.
 
 ## Changing it
 
@@ -90,7 +90,7 @@ router seam is `renderLink`, which a product points at its own `Link`.
 | `SegmentedControl` | One of two to five options that change a view in place. | niac and trellis `aria-pressed` groups |
 | `CollapsibleSection` | A foldable block: any title, count, status, read-only reason; uncontrolled or controlled. | seed, stem, niac `CollapsibleSection` |
 | `Alert` | An inline message in a status tone, `md` or in-card `sm`. | seed, stem, niac `Alert` |
-| `ActionError`, `useActionError` | Why a failed action failed, inline next to it: message, hint (backtick spans as code), always-visible request id with a Copy button, optional Retry; the hook keeps it until the action's inputs change. Takes a structural `{ message, hint?, requestId?, code? }`, so foundation's `ApiError` fits as it is. | new (the wire contract is foundation's `ApiError`) |
+| `ActionError`, `useActionError` | Why a failed action failed, inline next to it: message, hint (backtick spans as code), always-visible request id with a Copy button, optional Retry; the hook keeps it until the action's inputs change. Takes a structural `{ message, hint?, requestId?, code? }`, so roots' `ApiError` fits as it is. | new (the wire contract is roots' `ApiError`) |
 | `Tooltip` | Short text on hover and focus; hoverable, persistent and dismissable (WCAG 1.4.13); optional text; element or render-prop child. Portalled to `document.body`, flips and follows scroll. | all four `Tooltip`s |
 | `Modal`, `ConfirmDialog`, `InputModal` | A blocking task of any size, the confirmation every destructive action gets, a one-field prompt. | seed, stem, niac `Modal`, `ConfirmModal`, `InputModal` |
 | `Skeleton` | A loading placeholder: line, paragraph, block or circle. | seed and niac `Skeleton` |
@@ -126,7 +126,7 @@ show the hint when the server sent one: it is the part that says what to do. The
 request id stays visible whenever there is one, because it is what support asks
 for. Keep the error until the inputs change (`useActionError`), not on a timer.
 Never `String(err)` or `` `${err}` `` for display: normalise the thrown value
-(foundation's `toApiError`) and pass the result.
+(roots' `toApiError`) and pass the result.
 
 **Empty states.** Say what is missing and what to do. Never green, never "All
 clear" or "no problems": no data is not a verdict. One action at most. Do not
@@ -409,7 +409,7 @@ to show the gap, so it is a guard, not a reproduction.
 
 ## Tests
 
-The component tests live in `test/` and run in foundation CI. They import from
+The component tests live in `test/` and run in roots CI. They import from
 `vitest` explicitly, use `fireEvent` and clean up after themselves, and they
 write nothing to the console: `test/strict-console.ts` fails any test that logs
 (.github#288). The 390px layout is asserted as classes (`flex-wrap`, `min-w-0`,

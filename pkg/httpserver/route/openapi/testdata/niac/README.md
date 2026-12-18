@@ -9,7 +9,7 @@ reproduces the committed `docs/openapi.yaml` exactly.
   `/api/` 404 fallback is `hidden`, and the two unauthenticated introspection
   routes niac registers outside its registry are listed with `auth: false`.
 
-`openapi.yaml`'s `components.schemas.Error` is foundation's own `apierr.Body`
+`openapi.yaml`'s `components.schemas.Error` is roots' own `apierr.Body`
 schema, regenerated when `Generate` took that schema over from the product
 (F-36); the rest is niac's output. The test asserts `Generate` reproduces
 `openapi.yaml` byte for byte. Refresh the files together from one niac commit,

@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/instance"
+	"github.com/MustardSeedNetworks/roots/pkg/instance"
 )
 
 // holderEnv makes this test binary act as the holder process instead of
@@ -20,8 +20,8 @@ import (
 // row's acceptance is about a second *daemon*, and only a second process can
 // show that the PID reported belongs to someone else.
 const (
-	holderEnv     = "FOUNDATION_INSTANCE_TEST_HOLDER_DIR"
-	holderPortEnv = "FOUNDATION_INSTANCE_TEST_HOLDER_PORT"
+	holderEnv     = "ROOTS_INSTANCE_TEST_HOLDER_DIR"
+	holderPortEnv = "ROOTS_INSTANCE_TEST_HOLDER_PORT"
 )
 
 func TestMain(m *testing.M) {

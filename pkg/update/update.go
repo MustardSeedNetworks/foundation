@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/release"
+	"github.com/MustardSeedNetworks/roots/pkg/release"
 )
 
 // HealthTimeout bounds how long the new version has to come up healthy.

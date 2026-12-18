@@ -15,7 +15,7 @@ import (
 
 	"github.com/go-webauthn/webauthn/webauthn"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/passkey"
+	"github.com/MustardSeedNetworks/roots/pkg/passkey"
 )
 
 // maxRecordBytes bounds the decoded record, matching the passkey ceremony

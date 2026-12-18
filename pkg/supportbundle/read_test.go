@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/supportbundle"
+	"github.com/MustardSeedNetworks/roots/pkg/supportbundle"
 )
 
 var roomy = supportbundle.Limits{Entries: 10, EntryBytes: 1 << 20, TotalBytes: 1 << 20}

@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/release"
+	"github.com/MustardSeedNetworks/roots/pkg/release"
 )
 
 // ErrCheckOff reports a check asked for while the operator has not turned

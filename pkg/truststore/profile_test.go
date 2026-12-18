@@ -16,7 +16,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/truststore"
+	"github.com/MustardSeedNetworks/roots/pkg/truststore"
 )
 
 func TestPEMRoundTrips(t *testing.T) {

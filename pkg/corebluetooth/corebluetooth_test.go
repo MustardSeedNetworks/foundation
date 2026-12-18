@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/corebluetooth"
+	"github.com/MustardSeedNetworks/roots/pkg/corebluetooth"
 )
 
 func TestDecodeScan(t *testing.T) {

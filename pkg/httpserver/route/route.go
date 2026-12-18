@@ -33,7 +33,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
+	"github.com/MustardSeedNetworks/roots/pkg/csrf"
 )
 
 // ErrorFunc writes the product's JSON error envelope. It is the same

@@ -1,4 +1,4 @@
-// Waiting out a restart the operator asked for (foundation pkg/reexec). The
+// Waiting out a restart the operator asked for (roots pkg/reexec). The
 // daemon answers the restart request with its startedAt, then shuts down
 // gracefully and starts again; every session ends with it. The app polls the
 // public /__version until startedAt differs, which is the restarted daemon,

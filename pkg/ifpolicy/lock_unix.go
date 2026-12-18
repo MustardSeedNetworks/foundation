@@ -9,7 +9,7 @@ import (
 	"os"
 	"syscall"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 )
 
 func lockOptions(Trust) securedir.Options { return securedir.Options{} }

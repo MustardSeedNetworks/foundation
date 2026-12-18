@@ -1,4 +1,4 @@
-# Contributing to foundation
+# Contributing to roots
 
 Changes land through pull requests. `main` is protected and `CI Complete` gates the merge.
 

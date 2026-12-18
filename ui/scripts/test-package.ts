@@ -4,7 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-const consumer = mkdtempSync(join(tmpdir(), 'foundation-auth-consumer-'));
+const consumer = mkdtempSync(join(tmpdir(), 'roots-auth-consumer-'));
 const npmCli = process.env.npm_execpath;
 assert(npmCli, 'Run this check with npm run test:package');
 

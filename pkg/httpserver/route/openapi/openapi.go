@@ -30,7 +30,7 @@ import (
 
 	"go.yaml.in/yaml/v4"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver/route"
 )
 
 // Security scheme names the generated operations reference.

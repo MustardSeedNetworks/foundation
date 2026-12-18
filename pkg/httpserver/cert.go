@@ -22,7 +22,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 )
 
 // certValidity is how long a generated self-signed certificate lasts. One year

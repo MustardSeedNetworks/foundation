@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/session"
+	"github.com/MustardSeedNetworks/roots/pkg/session"
 )
 
 func (f *fixture) begin(t *testing.T) session.Pending {

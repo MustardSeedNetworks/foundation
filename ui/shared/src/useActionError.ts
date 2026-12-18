@@ -19,7 +19,7 @@
  * changed is never shown: it describes a request the user has moved on from.
  *
  * `normalise` turns what was thrown into an `ActionErrorValue`. A product
- * passes foundation's `toApiError`. The default keeps `message`, `hint`,
+ * passes roots' `toApiError`. The default keeps `message`, `hint`,
  * `requestId` and `code` from an object that carries them as strings, and
  * otherwise says only that the action failed: it never stringifies the thrown
  * value, which is how `[object Object]` and stack text reach a user.

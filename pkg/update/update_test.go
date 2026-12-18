@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/release"
+	"github.com/MustardSeedNetworks/roots/pkg/release"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/update"
+	"github.com/MustardSeedNetworks/roots/pkg/update"
 )
 
 // fakeSource offers one latest tag; the fake fetcher never opens it.
