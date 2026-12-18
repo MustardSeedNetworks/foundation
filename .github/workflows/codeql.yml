@@ -1,7 +1,7 @@
 # =============================================================================
 # CodeQL analysis
 # =============================================================================
-# foundation had no CodeQL at all, and default setup is `not-configured`. That
+# roots had no CodeQL at all, and default setup is `not-configured`. That
 # left the module holding the Ed25519 licence verification and the per-session
 # CSRF token manager -- the two pieces of security-critical code four repos
 # depend on -- with no semantic security analysis, only golangci-lint's gosec.
@@ -24,7 +24,7 @@ permissions:
 jobs:
   analyze:
     # Matches the fleet: CodeQL on private repos needs Advanced Security, which
-    # the org's plan does not carry. foundation is public, so this runs.
+    # the org's plan does not carry. roots is public, so this runs.
     # release-please's own PR changes only CHANGELOG.md, the manifest and
     # version strings, so a fresh analysis there repeats main's; it ran on
     # every regeneration of that branch. Analyze is not a required check. A
