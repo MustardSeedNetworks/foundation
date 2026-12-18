@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
 )
 
 // plaintextRoundTrip writes raw bytes to the wrapped listener and returns

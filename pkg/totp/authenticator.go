@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/credstore"
+	"github.com/MustardSeedNetworks/roots/pkg/credstore"
 )
 
 // enrolmentTTL bounds how long a staged secret waits for its first code.

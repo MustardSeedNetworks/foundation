@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
+	"github.com/MustardSeedNetworks/roots/pkg/csrf"
 )
 
 // SetCookies sends the session cookies. Secure, HttpOnly and SameSite=Strict

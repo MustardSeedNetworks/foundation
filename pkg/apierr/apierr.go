@@ -50,7 +50,7 @@ const (
 )
 
 // Connect codes by number (connectrpc.com/connect's Code values, which are the
-// gRPC canonical codes). Kept as numbers so foundation does not depend on
+// gRPC canonical codes). Kept as numbers so roots does not depend on
 // Connect; trellis converts with connect.Code(n).
 const (
 	connectInvalidArgument    uint32 = 3

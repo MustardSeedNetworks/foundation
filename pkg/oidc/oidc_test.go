@@ -15,7 +15,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/oidc"
+	"github.com/MustardSeedNetworks/roots/pkg/oidc"
 )
 
 func newProvider(t *testing.T, idp *testIdP) *oidc.Provider {

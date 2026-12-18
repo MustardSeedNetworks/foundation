@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/update"
+	"github.com/MustardSeedNetworks/roots/pkg/update"
 )
 
 // An install that never chose is off: the timer must find nothing to do.

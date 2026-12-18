@@ -17,8 +17,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
+	"github.com/MustardSeedNetworks/roots/pkg/csrf"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver/route"
 )
 
 const defaultBody = 1 << 20

@@ -35,8 +35,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
-	"github.com/MustardSeedNetworks/foundation/pkg/setupcode"
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
+	"github.com/MustardSeedNetworks/roots/pkg/setupcode"
 )
 
 const (

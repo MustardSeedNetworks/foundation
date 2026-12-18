@@ -25,7 +25,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
 )
 
 var fixedNow = time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
@@ -514,7 +514,7 @@ func TestParseRemoved(t *testing.T) {
 }
 
 // install-ca no longer trusts a CA left from before httpserver constrained
-// its names (foundation#308): nothing reaches the trust store.
+// its names (roots#308): nothing reaches the trust store.
 func TestInstallCARefusesAnUnconstrainedCA(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

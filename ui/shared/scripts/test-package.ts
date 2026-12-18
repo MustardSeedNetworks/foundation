@@ -16,7 +16,7 @@ const NAME = '@mustardseednetworks/ui-shared';
 // The React Compiler skips these, in the package as in a product compiling
 // them in-tree, because each reads a ref during render.
 const COMPILER_BAILOUTS = ['DataTable.js', 'Modal.js', 'RightDrawer.js', 'Tooltip.js'];
-const consumer = mkdtempSync(join(tmpdir(), 'foundation-ui-shared-consumer-'));
+const consumer = mkdtempSync(join(tmpdir(), 'roots-ui-shared-consumer-'));
 const npmCli = process.env.npm_execpath;
 assert(npmCli, 'Run this check with npm run test:package');
 

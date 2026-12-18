@@ -24,7 +24,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
 )
 
 // Cause classifies err for the running platform. It returns nil when err is

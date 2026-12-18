@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/passwordpolicy"
+	"github.com/MustardSeedNetworks/roots/pkg/passwordpolicy"
 )
 
 // A passphrase that clears length and strength, so only the breach lookup

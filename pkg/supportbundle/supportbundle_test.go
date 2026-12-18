@@ -17,8 +17,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/redact"
-	"github.com/MustardSeedNetworks/foundation/pkg/supportbundle"
+	"github.com/MustardSeedNetworks/roots/pkg/redact"
+	"github.com/MustardSeedNetworks/roots/pkg/supportbundle"
 )
 
 var testLimits = supportbundle.Limits{Entries: 16, EntryBytes: 1 << 16, TotalBytes: 1 << 18}

@@ -75,7 +75,7 @@ func TestUseTestCostPanicsOutsideGoTest(t *testing.T) {
 	src := filepath.Join(dir, "main.go")
 	program := `package main
 
-import "github.com/MustardSeedNetworks/foundation/pkg/password"
+import "github.com/MustardSeedNetworks/roots/pkg/password"
 
 func main() { password.UseTestCost() }
 `

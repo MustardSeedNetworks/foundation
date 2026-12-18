@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
+	"github.com/MustardSeedNetworks/roots/pkg/csrf"
 )
 
 func recordError(w http.ResponseWriter, _ *http.Request, status int, code, _ string) {

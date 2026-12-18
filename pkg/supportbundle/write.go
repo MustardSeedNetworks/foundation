@@ -9,7 +9,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/redact"
+	"github.com/MustardSeedNetworks/roots/pkg/redact"
 )
 
 // entryMode is recorded on every entry. Restore never reads it: the product

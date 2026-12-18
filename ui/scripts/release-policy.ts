@@ -29,7 +29,7 @@ export function validateRelease(tag: string, metadata: unknown): void {
   record(metadata.repository);
   assert(
     metadata.repository.type === 'git' &&
-      metadata.repository.url === 'https://github.com/MustardSeedNetworks/foundation.git' &&
+      metadata.repository.url === 'https://github.com/MustardSeedNetworks/roots.git' &&
       metadata.repository.directory === 'ui',
     'Unexpected package repository',
   );

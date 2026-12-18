@@ -226,7 +226,7 @@ func TestWaitForState(t *testing.T) {
 
 func TestInstallRefusesBinaryOutsideInstallDir(t *testing.T) {
 	t.Parallel()
-	s := Service{Name: "FoundationWinserviceNeverInstalled", InstallDir: t.TempDir()}
+	s := Service{Name: "RootsWinserviceNeverInstalled", InstallDir: t.TempDir()}
 	if _, err := s.Install(); !errors.Is(err, ErrOutsideInstallDir) {
 		t.Fatalf("Install() = %v, want ErrOutsideInstallDir", err)
 	}
@@ -282,7 +282,7 @@ func TestServiceLifecycle(t *testing.T) {
 	if exe, err = filepath.EvalSymlinks(exe); err != nil {
 		t.Fatal(err)
 	}
-	name := fmt.Sprintf("FoundationWinserviceTest%d", os.Getpid())
+	name := fmt.Sprintf("RootsWinserviceTest%d", os.Getpid())
 	s := Service{
 		Name:        name,
 		DisplayName: name,

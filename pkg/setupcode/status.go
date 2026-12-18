@@ -5,8 +5,8 @@ package setupcode
 import (
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/apierr"
-	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
+	"github.com/MustardSeedNetworks/roots/pkg/apierr"
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 )
 
 // DefaultUsername is the administrator name the setup page and

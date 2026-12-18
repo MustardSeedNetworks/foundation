@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/license"
+	"github.com/MustardSeedNetworks/roots/pkg/license"
 )
 
 // Every rejection says which reason, why, and what to do next, instead of the

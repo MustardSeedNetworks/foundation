@@ -21,7 +21,7 @@ of the measurements behind them.
 
 The measurements themselves are no longer only comments. `scripts/check-theme-contrast.py`
 (in this package) enumerates every text-token × surface-token pair in both modes and fails under
-4.5:1 for text (1.4.3) or 3:1 for a UI edge (1.4.11); foundation CI runs it on
+4.5:1 for text (1.4.3) or 3:1 for a UI edge (1.4.11); roots CI runs it on
 every change. It exists because of
 [.github#74](https://github.com/MustardSeedNetworks/.github/issues/74): each
 token's comment recorded its ratio "on base, on raised", so `surface-hover`,
@@ -66,7 +66,7 @@ surface, and the same token on a hovered row is a full point worse. The owner
 kept the hues (2026-09-22) and asked for separate high-contrast pill text
 instead (below). A product hue is safe as a fill, an icon or large text, not
 as small text on `surface-hover` or `surface-sunken`. Measure a product's
-file from a foundation checkout:
+file from a roots checkout:
 
 ```sh
 python3 ui/shared/scripts/check-theme-contrast.py --product <repo>/ui/src/theme/product-<name>.css

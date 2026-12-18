@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/instance"
+	"github.com/MustardSeedNetworks/roots/pkg/instance"
 )
 
 // A second Acquire on the same data directory must fail, and the error must

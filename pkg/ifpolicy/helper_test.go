@@ -7,7 +7,7 @@ package ifpolicy_test
 import (
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/ifpolicy"
+	"github.com/MustardSeedNetworks/roots/pkg/ifpolicy"
 )
 
 const testUID = 4242

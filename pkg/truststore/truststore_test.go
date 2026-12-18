@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/truststore"
+	"github.com/MustardSeedNetworks/roots/pkg/truststore"
 )
 
 // makeFixtureCert writes a self-signed certificate PEM to a temp file and

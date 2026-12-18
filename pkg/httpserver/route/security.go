@@ -10,7 +10,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
+	"github.com/MustardSeedNetworks/roots/pkg/csrf"
 )
 
 // Fixed response-header values. They are the fleet's policy, not a product's:

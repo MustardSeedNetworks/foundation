@@ -5,7 +5,7 @@ package recovery
 import (
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 )
 
 // Status is the body of GET /api/v1/recovery/status in every product. The

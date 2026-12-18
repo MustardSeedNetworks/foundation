@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/logsafe"
+	"github.com/MustardSeedNetworks/roots/pkg/logsafe"
 )
 
 func TestString(t *testing.T) {

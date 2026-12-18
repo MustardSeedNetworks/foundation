@@ -11,7 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/logsafe"
+	"github.com/MustardSeedNetworks/roots/pkg/logsafe"
 )
 
 // Reason says why a request was denied. The vocabulary is closed on purpose:

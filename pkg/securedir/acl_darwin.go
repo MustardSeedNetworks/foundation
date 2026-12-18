@@ -22,7 +22,7 @@ const (
 )
 
 // This file talks to the kernel with raw system calls (fgetattrlist and
-// fchmod_extended), not libc's acl_get_fd_np / acl_set_fd_np, so foundation
+// fchmod_extended), not libc's acl_get_fd_np / acl_set_fd_np, so roots
 // stays free of cgo here. The extended ACL comes back as the same kauth_filesec
 // blob libc would parse; acl_parse.go reads it.
 

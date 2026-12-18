@@ -24,7 +24,7 @@ import (
 
 	"github.com/trustelem/zxcvbn"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/password"
+	"github.com/MustardSeedNetworks/roots/pkg/password"
 )
 
 const (

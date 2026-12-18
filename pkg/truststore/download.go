@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
 )
 
 // ErrDownloadFormat: the request named no download form this package makes.

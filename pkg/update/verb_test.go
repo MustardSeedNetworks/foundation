@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/update"
+	"github.com/MustardSeedNetworks/roots/pkg/update"
 )
 
 // Due runs before any network call, so it alone decides whether a scheduled

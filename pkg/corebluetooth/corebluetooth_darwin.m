@@ -124,7 +124,7 @@ static char *cbt_encode(NSDictionary *payload) {
 char *cbt_scan(double duration_seconds) {
   @autoreleasepool {
     dispatch_queue_t queue = dispatch_queue_create(
-        "com.mustardseednetworks.foundation.corebluetooth",
+        "com.mustardseednetworks.roots.corebluetooth",
         DISPATCH_QUEUE_SERIAL);
     CBTScanner *scanner = [[CBTScanner alloc] init];
 

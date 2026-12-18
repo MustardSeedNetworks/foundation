@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/update"
+	"github.com/MustardSeedNetworks/roots/pkg/update"
 )
 
 // Two guards on one directory stand in for the daemon and `widget update`: the

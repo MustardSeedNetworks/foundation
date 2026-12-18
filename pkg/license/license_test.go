@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/license"
+	"github.com/MustardSeedNetworks/roots/pkg/license"
 )
 
 // testPolicy is a small ProductPolicy standing in for a real product

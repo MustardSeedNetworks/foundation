@@ -11,7 +11,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
 )
 
 // generated is what SelfSignedCertificate makes for opts, parsed.

@@ -7,7 +7,7 @@ const metadata = {
   version: '0.1.0',
   repository: {
     type: 'git',
-    url: 'https://github.com/MustardSeedNetworks/foundation.git',
+    url: 'https://github.com/MustardSeedNetworks/roots.git',
     directory: 'ui',
   },
   private: true,
@@ -36,7 +36,7 @@ test.each([
   { ...metadata, repository: { ...metadata.repository, directory: '.' } },
   {
     ...metadata,
-    repository: { ...metadata.repository, url: 'https://github.com/other/foundation.git' },
+    repository: { ...metadata.repository, url: 'https://github.com/other/roots.git' },
   },
   { ...metadata, publishConfig: { access: 'public', registry: 'https://registry.npmjs.org/' } },
 ])('rejects metadata that could reach a registry or names another package %#', (value) => {

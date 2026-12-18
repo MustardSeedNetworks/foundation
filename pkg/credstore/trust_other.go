@@ -4,6 +4,6 @@
 
 package credstore
 
-import "github.com/MustardSeedNetworks/foundation/pkg/securedir"
+import "github.com/MustardSeedNetworks/roots/pkg/securedir"
 
 func processTrust() (securedir.Options, error) { return securedir.Options{}, nil }

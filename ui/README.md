@@ -2,7 +2,7 @@
 
 This source-available package ships as a tarball attached to each
 `auth-ui-vX.Y.Z` GitHub release. It is never published to a registry. Its
-independent package version is not the Foundation Go module version.
+independent package version is not the Roots Go module version.
 
 ## Boundary
 
@@ -41,7 +41,7 @@ non-OK response is never reported as `network`; that code means no response at a
 
 ## Step-up
 
-`@mustardseednetworks/auth-ui/stepup` is the browser half of foundation's
+`@mustardseednetworks/auth-ui/stepup` is the browser half of roots'
 `pkg/stepup`: `isStepUpGrant` validates the step-up response before its token is
 used, `isStepUpRequired(error, header)` recognises a guarded request refused for
 want of a fresh step-up (ask for the password), and `isStepUpPasswordWrong`
@@ -52,7 +52,7 @@ The password field itself stays in each product, in its own form components.
 ## Restart
 
 `@mustardseednetworks/auth-ui/restart` is the browser half of a restart the
-operator asked for (foundation `pkg/reexec`). The product's restart request
+operator asked for (roots `pkg/reexec`). The product's restart request
 answers with the daemon's `startedAt`; `waitForRestart` polls the public
 `/__version` through the product's own fetch, each probe with its own deadline,
 until `startedAt` differs, and resolves with the new value. A refused connection
@@ -63,7 +63,7 @@ restart, so the product then sends the operator to sign in.
 
 `@mustardseednetworks/auth-ui/hoststep` is the shape of the two steps that stay
 on the host by design: reading the 0600 setup code (or a recovery token) and
-creating the recovery trigger file. The server builds it with foundation
+creating the recovery trigger file. The server builds it with roots
 `securedir.ReadStep` / `CreateStep`, so the setup and recovery pages show the
 file, the exact command for the daemon's platform (`sudo cat`, `sudo -u
 <account> touch`, administrator PowerShell `Get-Content` / `New-Item`) and
@@ -76,7 +76,7 @@ product.
 serves: `SetupStatus` (`GET /api/v1/setup/status`), `SetupCompleteRequest`
 (`POST /api/v1/setup/complete`: `code`, `username`, `password`),
 `RecoveryStatus` (`GET /api/v1/recovery/status`) and `RecoveryCompleteRequest`
-(`POST /api/v1/recovery/complete`: `token`, `password`). They mirror foundation
+(`POST /api/v1/recovery/complete`: `token`, `password`). They mirror roots
 `setupcode.Status` / `CompleteRequest` and `recovery.Status` /
 `CompleteRequest`; `isSetupStatus` and `isRecoveryStatus` validate a response.
 
@@ -104,14 +104,14 @@ never use a git dependency on this repository:
 
 ```sh
 npm install --save-exact \
-  https://github.com/MustardSeedNetworks/foundation/releases/download/auth-ui-v<version>/mustardseednetworks-auth-ui-<version>.tgz
+  https://github.com/MustardSeedNetworks/roots/releases/download/auth-ui-v<version>/mustardseednetworks-auth-ui-<version>.tgz
 ```
 
 The lockfile records the tarball's integrity, so a changed asset fails the
 install. To check provenance before adopting a version:
 
 ```sh
-gh attestation verify mustardseednetworks-auth-ui-<version>.tgz --repo MustardSeedNetworks/foundation
+gh attestation verify mustardseednetworks-auth-ui-<version>.tgz --repo MustardSeedNetworks/roots
 ```
 
 npm's seven-day `min-release-age` applies to registry resolution, so it does not
@@ -123,7 +123,7 @@ over the URL with the `github-releases` datasource (`extractVersion`
 ## Releases
 
 Release-please versions `ui` independently and creates `auth-ui-vX.Y.Z` tags.
-Foundation's Go releases retain `vX.Y.Z` tags and exclude UI-only changes. Both
+Roots' Go releases retain `vX.Y.Z` tags and exclude UI-only changes. Both
 components remain in the existing combined release pull request.
 
 When an `auth-ui-v*` release is published, `attach-auth-ui.yml` checks out the

@@ -11,7 +11,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/password"
+	"github.com/MustardSeedNetworks/roots/pkg/password"
 )
 
 // generatedBytes of entropy encode to a 24-character password.

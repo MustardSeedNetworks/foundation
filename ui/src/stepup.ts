@@ -1,4 +1,4 @@
-// Password step-up for actions that change the host (foundation pkg/stepup).
+// Password step-up for actions that change the host (roots pkg/stepup).
 // The product's adapter trades the password for a grant and sends the guarded
 // request with the token in its own header. Neither request may be retried: a
 // retried password check counts as another failure toward the account lock,

@@ -15,7 +15,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/ratelimit"
+	"github.com/MustardSeedNetworks/roots/pkg/ratelimit"
 )
 
 // fivePerMinute earns a token every 12s and holds five.

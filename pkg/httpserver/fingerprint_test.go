@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
 )
 
 var fingerprintShape = regexp.MustCompile(`^([0-9A-F]{2}:){31}[0-9A-F]{2}$`)

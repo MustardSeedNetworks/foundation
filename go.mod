@@ -1,4 +1,4 @@
-module github.com/MustardSeedNetworks/foundation
+module github.com/MustardSeedNetworks/roots
 
 go 1.27.5
 

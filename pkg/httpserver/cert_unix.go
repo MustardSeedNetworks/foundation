@@ -5,7 +5,7 @@
 package httpserver
 
 import (
-	"github.com/MustardSeedNetworks/foundation/pkg/securedir"
+	"github.com/MustardSeedNetworks/roots/pkg/securedir"
 )
 
 // certDirOptions is the directory policy as configured: unix needs nothing

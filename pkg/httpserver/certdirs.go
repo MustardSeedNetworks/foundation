@@ -9,7 +9,7 @@ import (
 )
 
 // ServiceDirNames are the directory names a product's installed service uses
-// on each OS. They are the product's, not foundation's: seed is "seed" on
+// on each OS. They are the product's, not roots': seed is "seed" on
 // Unix and "Seed" on Windows, trellis keeps its certificates one level down
 // at "Trellis\data". An empty name means the product ships no service on that
 // OS. A name may hold a path separator to nest deeper.

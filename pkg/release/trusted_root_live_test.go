@@ -12,7 +12,7 @@ import (
 
 // liveTrustRootEnv opts in to the one test here that reaches the network. The
 // scheduled trust-root workflow sets it; ordinary runs stay offline.
-const liveTrustRootEnv = "FOUNDATION_LIVE_TRUST_ROOT"
+const liveTrustRootEnv = "ROOTS_LIVE_TRUST_ROOT"
 
 // TestEmbeddedTrustedRootIsCurrent fetches the Sigstore trusted root through
 // TUF, which verifies it against the signed root metadata, and fails when it
@@ -34,6 +34,6 @@ func TestEmbeddedTrustedRootIsCurrent(t *testing.T) {
 	}
 	if !bytes.Equal(published, trustedRootJSON) {
 		t.Fatal("the published Sigstore trusted root differs from pkg/release/trusted_root.json: " +
-			"replace the embedded copy with the TUF target trusted_root.json and release foundation")
+			"replace the embedded copy with the TUF target trusted_root.json and release roots")
 	}
 }

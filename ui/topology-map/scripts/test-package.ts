@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const NAME = '@mustardseednetworks/topology-map';
-const consumer = mkdtempSync(join(tmpdir(), 'foundation-topology-consumer-'));
+const consumer = mkdtempSync(join(tmpdir(), 'roots-topology-consumer-'));
 const npmCli = process.env.npm_execpath;
 assert(npmCli, 'Run this check with npm run test:package');
 

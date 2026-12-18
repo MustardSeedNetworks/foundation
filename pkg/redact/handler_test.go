@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/redact"
+	"github.com/MustardSeedNetworks/roots/pkg/redact"
 )
 
 func jsonLogger(buf *bytes.Buffer) *slog.Logger {

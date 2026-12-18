@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/truststore"
+	"github.com/MustardSeedNetworks/roots/pkg/truststore"
 )
 
 // A FIFO planted as the record must not block the uninstall that reads it.

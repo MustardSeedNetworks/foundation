@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/license"
+	"github.com/MustardSeedNetworks/roots/pkg/license"
 )
 
 // forgeState writes an activation state file using only inputs an unprivileged

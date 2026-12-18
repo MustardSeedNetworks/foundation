@@ -24,7 +24,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver"
 )
 
 func leaf(t *testing.T, cert tls.Certificate) *x509.Certificate {
@@ -54,7 +54,7 @@ func TestSelfSignedCertificateCoversLoopbackAndTheRequestedNames(t *testing.T) {
 }
 
 // A daemon bound to one specific address publishes https://<addr>:<port>, so
-// the certificate must cover that address too (foundation#97), and the name
+// the certificate must cover that address too (roots#97), and the name
 // constraints must permit it or the certificate fails its own chain.
 func TestSelfSignedCertificateCoversARequestedAddress(t *testing.T) {
 	cert, err := httpserver.SelfSignedCertificate(httpserver.CertOptions{
@@ -188,7 +188,7 @@ func TestEnsureCertificateReplacesAPairThatNoLongerCovers(t *testing.T) {
 // An upgrade that replaces the certificate breaks every trust store the old
 // one was installed in, so each write must say why and which certificate the
 // operator now has to trust; stem's STM-23 upgrade audit found the
-// replacement silent (foundation#76). Reuse must stay quiet.
+// replacement silent (roots#76). Reuse must stay quiet.
 func TestEnsureCertificateLogsEveryPairItWrites(t *testing.T) {
 	opts := httpserver.CertOptions{DNSNames: []string{"localhost", "stem.local"}}
 	cases := []struct {

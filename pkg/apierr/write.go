@@ -14,8 +14,8 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/MustardSeedNetworks/foundation/pkg/csrf"
-	"github.com/MustardSeedNetworks/foundation/pkg/httpserver/route"
+	"github.com/MustardSeedNetworks/roots/pkg/csrf"
+	"github.com/MustardSeedNetworks/roots/pkg/httpserver/route"
 )
 
 // The operator-facing text for a failure that is not an *Error. It says only
@@ -27,7 +27,7 @@ const (
 )
 
 // Body is the JSON a failed request returns. Field names are the fleet wire
-// contract (ADR-0006); the TypeScript side is foundation ui's toApiError.
+// contract (ADR-0006); the TypeScript side is roots ui's toApiError.
 type Body struct {
 	Code       Code     `json:"code"`
 	Message    string   `json:"message"`

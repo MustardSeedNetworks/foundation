@@ -1,5 +1,5 @@
 // First-run setup and password recovery wire contract, the same in every
-// product (foundation setupcode.Status / CompleteRequest and recovery.Status /
+// product (roots setupcode.Status / CompleteRequest and recovery.Status /
 // CompleteRequest). Routes: GET /api/v1/setup/status, POST
 // /api/v1/setup/complete, GET /api/v1/recovery/status, POST
 // /api/v1/recovery/complete.
