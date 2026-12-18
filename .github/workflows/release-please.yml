@@ -1,7 +1,7 @@
 # =============================================================================
 # Release Please - Automated Version Management
 # =============================================================================
-# foundation's tags were cut by hand until now. That is a worse problem here
+# roots' tags were cut by hand until now. That is a worse problem here
 # than in the products: four repos pin this module (all on v0.5.2 today), so a
 # release that never happens is a security fix that never reaches them, and a
 # hand-cut tag is a version nobody can reconstruct from the commit history.
@@ -122,7 +122,7 @@ jobs:
       #
       # `--squash` is required here, unlike the product repos: those run a
       # merge queue which owns the strategy and refuses `--auto --squash`,
-      # while foundation has no queue, so GitHub needs the method naming.
+      # while roots has no queue, so GitHub needs the method naming.
       # This job performs no checkout (see the workflow_run note at the top), so
       # gh has no repository to infer: without --repo both calls died with
       # "failed to run git: fatal: not a git repository" on every scheduled
@@ -133,8 +133,8 @@ jobs:
         run: |
           set -euo pipefail
           # Cadence (owner 2026-12-15): at most one automatic release a day.
-          # Arming on every merge cut 87 foundation releases in the 30 days
-          # to 2026-12-15. Downstream repos take foundation through Renovate,
+          # Arming on every merge cut 87 roots releases in the 30 days
+          # to 2026-12-15. Downstream repos take roots through Renovate,
           # which raises it weekly, so a faster cadence reached no one sooner;
           # a product that needs a fix now asks for a release and someone
           # merges the release PR by hand. Arm only when the latest release is
@@ -179,5 +179,5 @@ jobs:
           echo "Released ${TAG_NAME} (${VERSION})"
           echo "Consumers pin this module by tag; bump them with:" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
-          echo "go get github.com/MustardSeedNetworks/foundation@${TAG_NAME}" >> "$GITHUB_STEP_SUMMARY"
+          echo "go get github.com/MustardSeedNetworks/roots@${TAG_NAME}" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"

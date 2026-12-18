@@ -30,4 +30,4 @@ jobs:
       - uses: ./.github/actions/setup-go
       - run: go test -run TestEmbeddedTrustedRootIsCurrent -v ./pkg/release
         env:
-          FOUNDATION_LIVE_TRUST_ROOT: "1"
+          ROOTS_LIVE_TRUST_ROOT: "1"

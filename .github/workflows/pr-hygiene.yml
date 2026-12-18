@@ -14,7 +14,7 @@ on:
   # token to fork PRs. (zizmor dangerous-triggers)
   pull_request:
     types: [opened, edited, synchronize, reopened, ready_for_review]
-  # foundation has no merge queue today. Kept so the required check reports if
+  # roots has no merge queue today. Kept so the required check reports if
   # one is enabled, instead of every queued PR waiting forever.
   merge_group:
 

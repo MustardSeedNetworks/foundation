@@ -1,5 +1,5 @@
 # =============================================================================
-# CodeQL configuration for foundation
+# CodeQL configuration for roots
 # =============================================================================
 # Same query packs as the product repos. No query-filters: seed carries one for
 # a HIBP SHA-1 false positive that has no equivalent here, and an exclusion
@@ -9,7 +9,7 @@
 # in the dismissal, not by adding a filter here.
 # =============================================================================
 
-name: "foundation CodeQL config"
+name: "roots CodeQL config"
 
 queries:
   - uses: security-extended

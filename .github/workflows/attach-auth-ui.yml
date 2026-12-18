@@ -24,7 +24,7 @@ concurrency:
 jobs:
   attach:
     if: >-
-      github.repository == 'MustardSeedNetworks/foundation' &&
+      github.repository == 'MustardSeedNetworks/roots' &&
       startsWith(github.event.release.tag_name || inputs.tag, 'auth-ui-v') &&
       !github.event.release.prerelease && !github.event.release.draft
     runs-on: ubuntu-latest
