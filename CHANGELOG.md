@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.59.1](https://github.com/MustardSeedNetworks/roots/compare/v0.59.0...v0.59.1) (2026-12-19)
+
+
+### Continuous Integration
+
+* point the release workflows and configs at the roots repository ([#495](https://github.com/MustardSeedNetworks/roots/issues/495)) ([a2966c6](https://github.com/MustardSeedNetworks/roots/commit/a2966c686020c55d5b6696c855ca1228faa00e4d)), closes [#492](https://github.com/MustardSeedNetworks/roots/issues/492)
+
+
+### Miscellaneous
+
+* **deps:** update mustardseednetworks/.github action to v1.19.5 ([#497](https://github.com/MustardSeedNetworks/roots/issues/497)) ([8157d5b](https://github.com/MustardSeedNetworks/roots/commit/8157d5ba736428f8e51fa4f41bea10546295fcb2))
+
 ## [0.59.0](https://github.com/MustardSeedNetworks/roots/compare/v0.58.0...v0.59.0) (2026-12-18)
 
 
